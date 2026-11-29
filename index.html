@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#176b55">
+<meta name="description" content="記錄服藥與藥效退去時間，查看每次間隔與歷史紀錄。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>吃藥紀錄</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#17231f;background:#f3f7f5}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);max-width:680px;margin-inline:auto}
+header{padding:24px 4px 12px;display:flex;justify-content:space-between;align-items:center}
+h1{font-size:25px;margin:0} .muted{color:#65746e;font-size:13px}
+.card{background:white;border-radius:18px;padding:18px;margin:12px 0;box-shadow:0 3px 14px #1b46300c}
+.now{font-size:34px;font-weight:750;letter-spacing:.5px;margin:5px 0}
+.status{font-size:18px;font-weight:700;color:#176b55}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+button{border:0;border-radius:14px;padding:17px 10px;font-size:16px;font-weight:700;cursor:pointer}
+.primary{background:#176b55;color:white}.secondary{background:#e7efeb;color:#176b55}
+button:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#f3f7f5;border-radius:13px;padding:12px}.stat b{display:block;font-size:21px;margin-top:4px}
+h2{font-size:17px;margin:0 0 12px}
+.entry{border-top:1px solid #edf1ef;padding:12px 0}.entry:first-of-type{border-top:0}
+.entrytop{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.entry small{display:block;color:#65746e;margin-top:5px;line-height:1.55}
+.tag{font-size:12px;background:#e7efeb;color:#176b55;padding:4px 8px;border-radius:20px;white-space:nowrap}
+.actions{display:flex;gap:8px;margin-top:12px}.actions button{padding:9px 12px;font-size:13px}
+.danger{background:#fff0ef;color:#a13d35}.empty{text-align:center;padding:22px;color:#65746e}
+footer{font-size:12px;color:#65746e;line-height:1.6;padding:8px 4px 24px}
+.notice{background:#fff8e8;color:#76551c;border-radius:12px;padding:12px;font-size:13px;line-height:1.55}
+</style>
+</head>
+<body>
+<header><div><h1>吃藥紀錄</h1><div class="muted">服藥時間與藥效追蹤</div></div><span class="tag">本機保存</span></header>
+<section class="card">
+ <div class="muted">現在時間</div><div class="now" id="clock">--:--:--</div>
+ <div class="muted">目前狀態</div><div class="status" id="status">尚未開始紀錄</div>
+ <div class="muted" id="elapsed" style="margin-top:4px"></div>
+ <div class="buttons">
+  <button class="primary" id="take">＋ 吃藥了</button>
+  <button class="secondary" id="wear">藥效退了</button>
+ </div>
+ <div class="muted" style="margin-top:10px" id="hint">按下按鈕時會自動記錄手機當下時間。</div>
+</section>
+<section class="card">
+ <h2>今日摘要</h2>
+ <div class="grid">
+  <div class="stat"><span class="muted">今日服藥次數</span><b id="count">0 次</b></div>
+  <div class="stat"><span class="muted">已完成藥效紀錄</span><b id="completed">0 次</b></div>
+  <div class="stat"><span class="muted">最近一次服藥</span><b id="last" style="font-size:17px">—</b></div>
+  <div class="stat"><span class="muted">最近藥效持續</span><b id="duration" style="font-size:17px">—</b></div>
+ </div>
+</section>
+<section class="card">
+ <h2>歷史紀錄</h2><div id="history"></div>
+ <div class="actions"><button class="secondary" id="export">匯出 CSV</button><button class="danger" id="clear">清除全部</button></div>
+</section>
+<div class="notice">安全提醒：本工具只記錄時間，不會判斷藥物是否已可再次服用。藥效退去不代表可以補服；請依藥袋、醫師或藥師指示的間隔與每日最高劑量使用。</div>
+<footer>資料保存在這台手機的瀏覽器中。清除瀏覽器資料、改用無痕模式或更換裝置可能導致紀錄遺失；建議定期匯出 CSV 備份。</footer>
+<script>
+const KEY='med-log-v1';
+let logs=[];
+try{logs=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
+const $=id=>document.getElementById(id);
+const t=d=>new Date(d).getTime();
+const fmt=d=>new Intl.DateTimeFormat('zh-TW',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(d));
+const short=d=>new Intl.DateTimeFormat('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(d));
+const dur=ms=>{
+ if(!Number.isFinite(ms)||ms<0)return '—';
+ const s=Math.floor(ms/1000);
+ if(s<60)return s+' 秒';
+ const h=Math.floor(s/3600),m=Math.floor(s/60)%60;
+ return h?`${h} 小時 ${m} 分`:`${m} 分鐘`;
+};
+// 時間是 ISO 字串，必須先轉成毫秒再相減（字串直接相減會得到 NaN）
+const span=x=>x&&x.wear?t(x.wear)-t(x.take):NaN;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(logs))}catch(e){}render()}
+function active(){return logs.find(x=>x.wear==null)}
+function render(){
+ const a=active(),done=logs.find(x=>x.wear),today=new Date().toDateString(),todays=logs.filter(x=>new Date(x.take).toDateString()===today);
+ $('status').textContent=a?`已於 ${short(a.take)} 服藥，等待記錄藥效退去`:'尚未服藥／上一筆已完成';
+ $('take').disabled=!!a;$('wear').disabled=!a;
+ $('hint').textContent=a?'藥效退去時，按右側按鈕記錄時間。':'服藥當下按「吃藥了」即可新增一筆紀錄。';
+ $('count').textContent=todays.length+' 次';
+ $('completed').textContent=todays.filter(x=>x.wear).length+' 次';
+ $('last').textContent=logs.length?short(logs[0].take):'—';
+ $('duration').textContent=done?dur(span(done)):'—';
+ $('history').innerHTML=logs.length?logs.map((x,i)=>`<div class="entry"><div class="entrytop"><span>${fmt(x.take)}</span><span class="tag">${x.wear?'已完成':'等待藥效退去'}</span></div><small>服藥時間：${fmt(x.take)}<br>${x.wear?'藥效退去：'+fmt(x.wear)+'<br>記錄持續時間：'+dur(span(x)):'尚未記錄藥效退去時間'}</small><div class="actions"><button class="danger" data-del="${i}">刪除此筆</button></div></div>`).join(''):'<div class="empty">目前沒有紀錄</div>';
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('確定刪除這筆紀錄？')){logs.splice(+b.dataset.del,1);save()}});
+ tick();
+}
+function tick(){
+ $('clock').textContent=new Intl.DateTimeFormat('zh-TW',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date());
+ const a=active();
+ $('elapsed').textContent=a?'已過 '+dur(Date.now()-t(a.take)):'';
+}
+$('take').onclick=()=>{if(active())return;logs.unshift({take:new Date().toISOString(),wear:null});save()};
+$('wear').onclick=()=>{let a=active();if(!a)return;a.wear=new Date().toISOString();save()};
+$('clear').onclick=()=>{if(confirm('確定清除所有吃藥紀錄？建議先匯出備份。')){logs=[];save()}};
+$('export').onclick=()=>{let rows=[['服藥時間','藥效退去時間','持續時間']];logs.forEach(x=>rows.push([fmt(x.take),x.wear?fmt(x.wear):'',x.wear?dur(span(x)):'']));let csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='吃藥紀錄.csv';a.click();URL.revokeObjectURL(a.href)};
+render();setInterval(tick,1000);
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
