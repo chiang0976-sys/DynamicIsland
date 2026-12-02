@@ -1,0 +1,12 @@
+{
+ "name":"路線見習本",
+ "short_name":"路線見習",
+ "description":"新店客運路線見習：站牌、轉彎、地標、號誌，背誦與測驗",
+ "lang":"zh-Hant",
+ "start_url":"./",
+ "scope":"./",
+ "display":"standalone",
+ "background_color":"#f4f5f7",
+ "theme_color":"#c4302b",
+ "icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
