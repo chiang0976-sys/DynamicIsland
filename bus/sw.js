@@ -1,5 +1,5 @@
-const CACHE='bus-roadbook-v1';
-const SHELL=['./','index.html','manifest.webmanifest','icon.svg',
+const CACHE='bus-roadbook-v2';
+const SHELL=['./','index.html','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>Promise.allSettled(SHELL.map(f=>c.add(f)))).then(()=>self.skipWaiting()))});
