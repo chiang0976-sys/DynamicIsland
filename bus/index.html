@@ -149,7 +149,7 @@ dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 const VER=3, STEP=10;
 const TDX='https://tdx.transportdata.tw/api/basic';
 const TOKEN_URL='https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token';
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 const SCOPES=[{p:'City/NewTaipei',n:'新北市'},{p:'City/Taipei',n:'臺北市'},{p:'InterCity',n:'公路客運'}];
 
 const $=s=>document.querySelector(s);
@@ -194,17 +194,18 @@ async function tdx(path){
  }
  throw new Error('TDX 忙碌中，請稍後再試');
 }
-async function overpass(q,onMsg=()=>{}){
- let last;
- for(let round=0;round<2;round++)for(const u of OVERPASS){
+async function overpass(q,onMsg=()=>{},rounds=2){
+ let last='';
+ for(let round=0;round<rounds;round++)for(let m=0;m<OVERPASS.length;m++){const u=OVERPASS[m];
   try{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
-   if(r.ok) return await r.json();
-   last=new Error('伺服器忙碌 '+r.status);
-  }catch(e){last=new Error('伺服器忙碌或限流')}
+   if(r.ok){const j=await r.json();if(!/runtime error/i.test(j.remark||''))return j;last='查詢逾時';}
+   else last='HTTP '+r.status;
+  }catch(e){last='限流或連線失敗'}
+  if(round===rounds-1&&m===OVERPASS.length-1)break;
   // Overpass 是免費共用伺服器，太頻繁會被限流，換下一台並等久一點
-  const w=8+round*12;onMsg(`OpenStreetMap 伺服器忙碌，${w} 秒後換一台重試…`);await sleep(w*1000);
+  const w=5+round*10;onMsg(`OpenStreetMap 伺服器忙碌（${last}），${w} 秒後換第 ${(m+1)%OVERPASS.length+1} 台重試…`);await sleep(w*1000);
  }
- throw new Error('OpenStreetMap 路名資料下載失敗（'+(last&&last.message||'')+'），請稍後重試');
+ throw new Error('OpenStreetMap 忙碌（'+last+'）');
 }
 
 /* ---------- Route list ---------- */
@@ -306,19 +307,23 @@ function buildVariant(v,osm){
   for(let i=from;i<n;i++){const d=Math.hypot(pts[i].x-x,pts[i].y-y);if(d<bd){bd=d;bi=i}if(bd<60&&d>bd+120)break}
   from=bi;const lms=pois.filter(p=>Math.hypot(p.x-x,p.y-y)<80).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y)).slice(0,2);
   const rr=runs.find(r=>bi>=r.i0&&bi<=r.i1);
-  ev.push({type:'stop',seq:k+1,name:st.name,s:pts[bi].s,lat:st.lat,lon:st.lon,off:Math.round(bd),road:rr?rn(rr):'',lm:lms.map(p=>({n:p.name,l:p.lab}))})});
+  ev.push({type:'stop',seq:k+1,name:st.name,s:pts[bi].s,lat:st.lat,lon:st.lon,off:Math.round(bd),road:rr&&!osm.missing?rn(rr):'',lm:lms.map(p=>({n:p.name,l:p.lab}))})});
  // turns at road changes
  for(let k=1;k<runs.length;k++){const t=runs[k].i0,d=turnDelta(t),a=classify(d),s=pts[t].s;const lm=lmNear(s);
   ev.push({type:'turn',s,lat:pts[t].lat,lon:pts[t].lon,d:Math.round(d),act:a,from:rn(runs[k-1]),to:rn(runs[k]),run:(runs[k].i1-runs[k].i0+1)*STEP,
    sig:sigs.some(x=>Math.abs(x-s)<40),lm:lm?{n:lm.name,l:lm.lab,side:lm.side}:null})}
+ // 沒有路名資料時：只靠軌跡角度判斷轉彎
+ if(osm.missing){for(let i=4;i<n-4;i++){const d=dAng(brg(pts[i-4],pts[i]),brg(pts[i],pts[i+4]));if(Math.abs(d)<55)continue;
+   let bi=i,bd=d;for(let j=i;j<Math.min(n-4,i+6);j++){const dj=dAng(brg(pts[j-4],pts[j]),brg(pts[j],pts[j+4]));if(Math.abs(dj)>Math.abs(bd)){bd=dj;bi=j}}
+   const lm=lmNear(pts[bi].s);ev.push({type:'turn',geo:1,s:pts[bi].s,lat:pts[bi].lat,lon:pts[bi].lon,d:Math.round(bd),act:classify(bd),from:'',to:'（路名待補）',run:0,sig:sigs.some(x=>Math.abs(x-pts[bi].s)<40),lm:lm?{n:lm.name,l:lm.lab,side:lm.side}:null});i=bi+8}}
  // U-turns inside a road
- for(const r of runs){for(let i=r.i0+4;i<=r.i1-4;i++){const d=dAng(brg(pts[i-4],pts[i]),brg(pts[i],pts[i+4]));
+ if(!osm.missing)for(const r of runs){for(let i=r.i0+4;i<=r.i1-4;i++){const d=dAng(brg(pts[i-4],pts[i]),brg(pts[i],pts[i+4]));
   if(Math.abs(d)>150){const lm=lmNear(pts[i].s);ev.push({type:'turn',s:pts[i].s,lat:pts[i].lat,lon:pts[i].lon,d:Math.round(d),act:classify(180),from:rn(r),to:rn(r),run:(r.i1-i)*STEP,sig:sigs.some(x=>Math.abs(x-pts[i].s)<40),lm:lm?{n:lm.name,l:lm.lab,side:lm.side}:null});i+=8}}}
  ev.sort((a,b)=>a.s-b.s||(a.type==='stop'?-1:1));
  // signal counts + gaps
  let ps=0;for(const e of ev){e.gap=Math.round(e.s-ps);e.sigs=sigs.filter(x=>x>ps+20&&x<e.s-(e.sig?40:-1)).length;ps=e.s}
  const total=pts[n-1].s;
- return {key:v.key,label:v.label,dir:v.dir,shapeOk:v.shapeOk,firstRoad:runs.length?rn(runs[0]):'',
+ return {key:v.key,label:v.label,dir:v.dir,shapeOk:v.shapeOk,firstRoad:runs.length&&!osm.missing?rn(runs[0]):'',
   pts:pts.map(p=>[+p.lat.toFixed(6),+p.lon.toFixed(6)]),events:ev,total,nSig:sigs.length,
   roads:runs.map(r=>({n:rn(r),s:pts[r.i0].s,e:pts[r.i1].s}))};
 }
@@ -361,31 +366,39 @@ async function downloadRoute(r,onMsg=()=>{}){
   if(best){const P=best.map(p=>PJ(...p));const md=v.stops.reduce((m,st)=>{const q=PJ(st.lat,st.lon);let b=1e9;for(let i=0;i<P.length-1;i++)b=Math.min(b,segDist(q[0],q[1],{ax:P[i][0],ay:P[i][1],bx:P[i+1][0],by:P[i+1][1]}));return m+b},0)/v.stops.length;ok=md<150}
   v.line=ok?best:v.stops.map(s=>[s.lat,s.lon]);v.shapeOk=ok;
  }
- onMsg('下載路名、號誌、地標（OpenStreetMap）…');
- const lines=[...new Set(vars.map(v=>{const p=resample(v.line);const st=Math.max(4,Math.ceil(p.length/350));const a=[];for(let i=0;i<p.length;i+=st)a.push(p[i].lat.toFixed(5)+','+p[i].lon.toFixed(5));const l=p[p.length-1];a.push(l.lat.toFixed(5)+','+l.lon.toFixed(5));return a.join(',')}))];
- const q='[out:json][timeout:120];('+lines.map(L=>`way[highway][name][highway!~"^(footway|cycleway|path|steps|pedestrian|track|corridor|bridleway)$"](around:25,${L});`).join('')+');out tags geom;('+
-  lines.map(L=>`node[highway=traffic_signals](around:20,${L});`).join('')+');out;('+
-  lines.map(L=>`nwr[shop~"^(convenience|supermarket|department_store|mall)$"][name](around:60,${L});nwr[amenity~"^(school|hospital|clinic|fuel|bank|police|fire_station|place_of_worship|post_office|townhall|university|college|marketplace|bus_station|library|kindergarten)$"][name](around:60,${L});nwr[railway=station][name](around:80,${L});nwr[leisure=park][name](around:50,${L});`).join('')+');out center tags;';
- const js=await overpass(q,onMsg);
- const osm={ways:[],sig:[],poi:[]};
- for(const e of js.elements||[]){const t=e.tags||{};
-  if(e.type==='way'&&e.geometry&&t.highway&&t.name){osm.ways.push({name:t.name,g:e.geometry.map(p=>PJ(p.lat,p.lon))});continue}
-  if(e.type==='node'&&t.highway==='traffic_signals'){osm.sig.push(PJ(e.lat,e.lon));continue}
-  const lab=poiLabel(t),la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
-  if(lab&&t.name&&la){const [x,y]=PJ(la,lo);osm.poi.push({name:t.name+(t.branch?'（'+t.branch+'）':''),lab,x,y})}}
+ onMsg('下載路名、號誌（OpenStreetMap）…');
+ const lines=[...new Set(vars.map(v=>{const p=resample(v.line);const st=Math.max(6,Math.ceil(p.length/250));const a=[];for(let i=0;i<p.length;i+=st)a.push(p[i].lat.toFixed(5)+','+p[i].lon.toFixed(5));const l=p[p.length-1];a.push(l.lat.toFixed(5)+','+l.lon.toFixed(5));return a.join(',')}))];
+ const osm={ways:[],sig:[],poi:[],missing:'',lmMissing:false};
+ // 1) 路名＋號誌（號誌直接取這些道路上的節點，比另外用範圍查詢輕很多）
+ const q1='[out:json][timeout:90];('+lines.map(L=>`way[highway][name][highway!~"^(footway|cycleway|path|steps|pedestrian|track|corridor|bridleway|service)$"](around:22,${L});`).join('')+')->.r;.r out tags geom;node(w.r)[highway=traffic_signals];out;';
+ try{const js=await overpass(q1,onMsg,2);
+  for(const e of js.elements||[]){const t=e.tags||{};
+   if(e.type==='way'&&e.geometry&&t.name)osm.ways.push({name:t.name,g:e.geometry.map(p=>PJ(p.lat,p.lon))});
+   else if(e.type==='node'&&t.highway==='traffic_signals')osm.sig.push(PJ(e.lat,e.lon))}
+ }catch(e){osm.missing=e.message}
+ // 2) 地標（失敗也沒關係，路書照樣可用）
+ if(!osm.missing){
+  onMsg('下載地標（超商、學校、加油站…）…');await sleep(1000);
+  const q2='[out:json][timeout:60];('+lines.map(L=>`nwr[name][~"^(shop|amenity|railway)$"~"^(convenience|supermarket|department_store|mall|school|hospital|clinic|fuel|bank|police|fire_station|place_of_worship|post_office|townhall|university|college|marketplace|bus_station|library|kindergarten|station)$"](around:60,${L});`).join('')+');out center tags;';
+  try{const js=await overpass(q2,onMsg,1);
+   for(const e of js.elements||[]){const t=e.tags||{};const lab=poiLabel(t),la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
+    if(lab&&t.name&&la){const [x,y]=PJ(la,lo);osm.poi.push({name:t.name+(t.branch?'（'+t.branch+'）':''),lab,x,y})}}
+  }catch(e){osm.lmMissing=true}
+ }
  onMsg('分析轉彎…');
- const data={ver:VER,meta:r,at:Date.now(),variants:vars.map(v=>buildVariant(v,osm))};
+ const data={ver:VER,meta:r,at:Date.now(),osmMissing:osm.missing,lmMissing:osm.lmMissing,variants:vars.map(v=>buildVariant(v,osm))};
  await DB.set('route:'+r.uid,data);
+ const pt=LS.get('partial',{});if(osm.missing)pt[r.uid]=1;else delete pt[r.uid];LS.set('partial',pt);
  return data;
 }
 
 /* ---------- Home ---------- */
-let ROUTES=[],DL=new Set();
+let ROUTES=[],DL=new Set(),PT={};
 async function refreshDL(){DL=new Set((await DB.keys()).filter(k=>String(k).startsWith('route:')).map(k=>k.slice(6)))}
 function renderList(){
- const q=$('#q').value.trim(),only=$('#onlyDl').checked,learned=LS.get('learned',{});
+ PT=LS.get('partial',{});const q=$('#q').value.trim(),only=$('#onlyDl').checked,learned=LS.get('learned',{});
  const L=ROUTES.filter(r=>(!only||DL.has(r.uid))&&(!q||r.name.includes(q)||r.from.includes(q)||r.to.includes(q)));
- $('#rlist').innerHTML=L.map(r=>{const st=LS.get('stat:'+r.uid,null);return `<button class="ritem" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>${esc(r.from)} ⇄ ${esc(r.to)}</small><small>${learned[r.uid]?'<span class="badge ok">★ 已熟記</span>':''}${DL.has(r.uid)?'<span class="badge dl">已下載</span>':''}${st&&st.n?`<span class="badge">測驗 ${Math.round(st.ok/st.n*100)}%</span>`:''}<span class="badge">${esc(r.city)}</span></small></button>`}).join('')||'<div class="muted">沒有符合的路線</div>';
+ $('#rlist').innerHTML=L.map(r=>{const st=LS.get('stat:'+r.uid,null);return `<button class="ritem" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>${esc(r.from)} ⇄ ${esc(r.to)}</small><small>${learned[r.uid]?'<span class="badge ok">★ 已熟記</span>':''}${DL.has(r.uid)?(PT[r.uid]?'<span class="badge" style="color:var(--warn)">缺路名</span>':'<span class="badge dl">已下載</span>'):''}${st&&st.n?`<span class="badge">測驗 ${Math.round(st.ok/st.n*100)}%</span>`:''}<span class="badge">${esc(r.city)}</span></small></button>`}).join('')||'<div class="muted">沒有符合的路線</div>';
 }
 async function initHome(force){
  $('#homeMsg').innerHTML='<div class="info">載入路線清單中…</div>';
@@ -396,7 +409,7 @@ $('#q').oninput=renderList;$('#onlyDl').onchange=renderList;
 $('#reloadList').onclick=()=>initHome(true);
 $('#rlist').onclick=e=>{const b=e.target.closest('.ritem');if(b)openRoute(b.dataset.uid)};
 $('#dlAll').onclick=async()=>{
- const todo=ROUTES.filter(r=>!DL.has(r.uid));if(!todo.length){alert('全部都已下載');return}
+ const pt=LS.get('partial',{});const todo=ROUTES.filter(r=>!DL.has(r.uid)||pt[r.uid]);if(!todo.length){alert('全部都已下載');return}
  if(!confirm(`要下載 ${todo.length} 條路線嗎？每條約 5–20 秒，請保持畫面開啟。`))return;
  const p=$('#dlProg');p.classList.remove('hidden');p.style.whiteSpace='pre-wrap';let ok=0,bad=[],stop='';
  try{wakeDL=await navigator.wakeLock.request('screen')}catch{}
@@ -472,17 +485,19 @@ function evHTML(e,i,v){
  const st=e.act.k==='S';
  return `<div class="ev turn ${st?'straight':''}" data-i="${i}"><div class="ic">${e.act.ic}</div><div class="bd">
   <div class="t1"><span class="ans">${e.act.t}</span>　<span class="ans">${esc(e.to)}</span></div>
-  <div class="t2">${e.act.k==='U'?'在 '+esc(e.from)+' 上迴轉':'由 '+esc(e.from)+' 進入'}${e.run?'，續行 '+fmtD(e.run):''}<br>
+  <div class="t2">${e.geo?'依軌跡判斷':e.act.k==='U'?'在 '+esc(e.from)+' 上迴轉':'由 '+esc(e.from)+' 進入'}${e.run?'，續行 '+fmtD(e.run):''}<br>
   ${e.sig?'<span class="tag">🚦 號誌路口</span>':''}${e.sigs?`<span class="tag">之前途經 ${e.sigs} 個號誌</span>`:''}${e.lm?`<span class="tag lm ans">${e.lm.side} ${esc(e.lm.l)}：${esc(e.lm.n)}</span>`:''}</div>${nb}</div><div class="gap">+${fmtD(e.gap)}</div></div>`;
 }
 function renderBook(){
  const v=V(),ev=v.events,stops=ev.filter(e=>e.type==='stop').length,turns=ev.filter(e=>e.type==='turn'&&e.act.k!=='S').length;
  const memo=LS.get('memo',false),hideS=LS.get('hideS',false);
  $('#pane').innerHTML=`<div class="card"><div class="sum"><span><b>${stops}</b> 站</span><span><b>${turns}</b> 個轉彎</span><span><b>${fmtD(v.total)}</b></span><span><b>${v.nSig}</b> 處號誌</span></div>
+  ${CUR.osmMissing?`<div class="err">⚠ OpenStreetMap 伺服器忙碌，這次沒抓到路名和地標。轉彎先依軌跡角度判斷（沒有路名）。<br><button class="sm pri" id="reOsm" style="margin-top:6px">↻ 重新抓路名</button></div>`:CUR.lmMissing?'<div class="muted">（這次地標沒下載成功，可從右上 ⋯ 重新下載）</div>':''}
   ${v.shapeOk?'':'<div class="err">⚠ TDX 沒有這個方向的路線軌跡，以站牌直線連接，轉彎資訊可能不準，請以實際見習為主。</div>'}
   <div class="muted" style="margin-top:6px">轉彎依 OpenStreetMap 路名比對自動產生，見習時請核對；可按 📝 寫自己的筆記（例：「這裡車道很窄」）。</div></div>
   <div class="tools"><label><input type="checkbox" id="memo" ${memo?'checked':''}> 背誦模式（點卡片顯示答案）</label><label><input type="checkbox" id="hideS" ${hideS?'checked':''}> 隱藏直行</label></div>
   <div id="evs" class="${memo?'memo':''}">${ev.map((e,i)=>hideS&&e.type==='turn'&&e.act.k==='S'?'':evHTML(e,i,v)).join('')}</div>`;
+ const ro=$('#reOsm');if(ro)ro.onclick=()=>openRoute(CUR.meta.uid,true);
  $('#memo').onchange=e=>{LS.set('memo',e.target.checked);$('#evs').classList.toggle('memo',e.target.checked)};
  $('#hideS').onchange=e=>{LS.set('hideS',e.target.checked);renderBook()};
  $('#evs').onclick=e=>{const nb=e.target.closest('[data-note]');
@@ -507,7 +522,7 @@ function makeQs(v){
  const qs=[],opt=(ans,pool,n=3)=>shuf([ans,...shuf(pool.filter(x=>x!==ans)).slice(0,n)]);
  for(let i=0;i<stops.length-1;i++){if(stops[i+1].name===stops[i].name)continue;
   qs.push({id:'ns'+i,q:`「${stops[i].name}」的<b>下一站</b>是？`,a:stops[i+1].name,o:opt(stops[i+1].name,sNames.filter(x=>x!==stops[i].name)),at:ev.indexOf(stops[i+1])})}
- turns.forEach((t,k)=>{const prevStop=[...stops].reverse().find(s=>s.s<=t.s);
+ turns.forEach((t,k)=>{if(t.geo)return;const prevStop=[...stops].reverse().find(s=>s.s<=t.s);
   const ctx=prevStop?`過了「${prevStop.name}」之後，`:'';
   if(t.act.k!=='U')qs.push({id:'td'+k,q:`${ctx}行駛在「${t.from}」，要進入「${t.to}」，該怎麼走？${t.lm?`<div class="muted">提示：${t.lm.side}有 ${esc(t.lm.n)}</div>`:''}`,a:t.act.t,o:shuf([...new Set(['左轉','右轉','直行',t.act.t])]),at:ev.indexOf(t)});
   if(roads.length>=3&&t.act.k!=='U')qs.push({id:'nr'+k,q:`${ctx}沿「${t.from}」行駛，接著要${t.act.t}進入哪條路？`,a:t.to,o:opt(t.to,roads.filter(x=>x!==t.from)),at:ev.indexOf(t)});
