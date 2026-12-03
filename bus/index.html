@@ -181,26 +181,30 @@ async function tdx(path){
  const url=TDX+path+(path.includes('?')?'&':'?')+'$format=JSON';
  for(let k=0;k<4;k++){
   const tok=await getToken(); const headers={accept:'application/json'}; if(tok) headers.authorization='Bearer '+tok;
-  let r; try{r=await fetch(url,{headers})}catch(e){throw new Error('連不到 TDX（請確認網路）')}
+  let r; try{r=await fetch(url,{headers})}catch(e){
+   // 被限流（429）時瀏覽器常只顯示 Failed to fetch，所以等一下再試
+   if(k<3){await sleep([3000,8000,15000][k]);continue}
+   const er=new Error(tok?'連不到 TDX：網路不穩或 TDX 暫時限流，請稍後再試':'連不到 TDX：很可能是「免金鑰」每日次數用完，請到「設定」填入免費 TDX 金鑰');er.net=true;throw er}
   if(r.ok) return r.json();
   if(r.status===401&&tok){LS.set('tdxToken',null);continue}
-  if(r.status===429){if(!tok&&k>=1) throw new Error('TDX 免金鑰次數已用完，請到「設定」填入免費 TDX 金鑰');await sleep(1500*(k+1));continue}
+  if(r.status===429){if(!tok&&k>=1) throw new Error('TDX 免金鑰次數已用完，請到「設定」填入免費 TDX 金鑰');await sleep(3000*(k+1));continue}
   const txt=(await r.text().catch(()=>'')).slice(0,160);
   if(!tok&&(r.status===401||r.status===403)) throw new Error('TDX 拒絕未驗證存取，請到「設定」填入免費 TDX 金鑰');
-  throw new Error('TDX 錯誤 '+r.status+' '+txt);
+  const er=new Error('TDX 錯誤 '+r.status+' '+txt);er.status=r.status;throw er;
  }
  throw new Error('TDX 忙碌中，請稍後再試');
 }
-async function overpass(q){
+async function overpass(q,onMsg=()=>{}){
  let last;
- for(const u of OVERPASS){for(let k=0;k<2;k++){
+ for(let round=0;round<2;round++)for(const u of OVERPASS){
   try{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
-   if(r.status===429||r.status===504||r.status===502){last=new Error('Overpass 忙碌 '+r.status);await sleep(5000*(k+1));continue}
-   if(!r.ok){last=new Error('Overpass '+r.status);break}
-   return await r.json();
-  }catch(e){last=e;break}
- }}
- throw new Error('OpenStreetMap 路名資料下載失敗：'+(last&&last.message||''));
+   if(r.ok) return await r.json();
+   last=new Error('伺服器忙碌 '+r.status);
+  }catch(e){last=new Error('伺服器忙碌或限流')}
+  // Overpass 是免費共用伺服器，太頻繁會被限流，換下一台並等久一點
+  const w=8+round*12;onMsg(`OpenStreetMap 伺服器忙碌，${w} 秒後換一台重試…`);await sleep(w*1000);
+ }
+ throw new Error('OpenStreetMap 路名資料下載失敗（'+(last&&last.message||'')+'），請稍後重試');
 }
 
 /* ---------- Route list ---------- */
@@ -322,10 +326,16 @@ function buildVariant(v,osm){
 /* ---------- Download & process a route ---------- */
 async function downloadRoute(r,onMsg=()=>{}){
  const f=encodeURIComponent(`RouteUID eq '${r.uid}'`);
- onMsg('下載站牌…');
- const sor=await tdx(`/v2/Bus/StopOfRoute/${r.scope}?$filter=${f}`);
- onMsg('下載路線軌跡…');
- let shapes=[];try{shapes=await tdx(`/v2/Bus/Shape/${r.scope}?$filter=${f}`)}catch(e){}
+ // TDX 原始資料先存起來：之後 OpenStreetMap 失敗重試時不用再打 TDX
+ let raw=await DB.get('raw:'+r.uid);
+ if(!raw||Date.now()-raw.at>7*864e5){
+  onMsg('下載站牌…');
+  const sor=await tdx(`/v2/Bus/StopOfRoute/${r.scope}?$filter=${f}`);
+  onMsg('下載路線軌跡…');
+  let shapes=[];try{shapes=await tdx(`/v2/Bus/Shape/${r.scope}?$filter=${f}`)}catch(e){if(!(e.status>=400&&e.status<500))throw e}
+  raw={sor,shapes,at:Date.now()};await DB.set('raw:'+r.uid,raw);
+ }
+ const {sor,shapes}=raw;
  const shapeLL=shapes.map(s=>{const nums=(s.Geometry||'').match(/-?\d+(?:\.\d+)?/g)||[];const ll=[];for(let i=0;i+1<nums.length;i+=2)ll.push([+nums[i+1],+nums[i]]);return{dir:s.Direction,sub:s.SubRouteUID,ll}}).filter(s=>s.ll.length>1);
  const seen=new Set(),vars=[];
  for(const e of sor){
@@ -356,7 +366,7 @@ async function downloadRoute(r,onMsg=()=>{}){
  const q='[out:json][timeout:120];('+lines.map(L=>`way[highway][name][highway!~"^(footway|cycleway|path|steps|pedestrian|track|corridor|bridleway)$"](around:25,${L});`).join('')+');out tags geom;('+
   lines.map(L=>`node[highway=traffic_signals](around:20,${L});`).join('')+');out;('+
   lines.map(L=>`nwr[shop~"^(convenience|supermarket|department_store|mall)$"][name](around:60,${L});nwr[amenity~"^(school|hospital|clinic|fuel|bank|police|fire_station|place_of_worship|post_office|townhall|university|college|marketplace|bus_station|library|kindergarten)$"][name](around:60,${L});nwr[railway=station][name](around:80,${L});nwr[leisure=park][name](around:50,${L});`).join('')+');out center tags;';
- const js=await overpass(q);
+ const js=await overpass(q,onMsg);
  const osm={ways:[],sig:[],poi:[]};
  for(const e of js.elements||[]){const t=e.tags||{};
   if(e.type==='way'&&e.geometry&&t.highway&&t.name){osm.ways.push({name:t.name,g:e.geometry.map(p=>PJ(p.lat,p.lon))});continue}
@@ -379,7 +389,7 @@ function renderList(){
 }
 async function initHome(force){
  $('#homeMsg').innerHTML='<div class="info">載入路線清單中…</div>';
- try{ROUTES=await loadRouteList(force);await refreshDL();$('#homeMsg').innerHTML=`<div class="muted" style="margin-top:10px">「${esc(settings().op)}」共 ${ROUTES.length} 條路線。點路線→自動下載站牌與轉彎路書（下載過就能離線看）。</div>`;renderList()}
+ try{ROUTES=await loadRouteList(force);await refreshDL();$('#homeMsg').innerHTML=`<div class="muted" style="margin-top:10px">「${esc(settings().op)}」共 ${ROUTES.length} 條路線。點路線→自動下載站牌與轉彎路書（下載過就能離線看）。</div>`+(settings().cid?'':'<div class="err">⚠ 尚未設定 TDX 金鑰，免金鑰每天只能查很少次，「全部下載」一定會失敗。請按右上「⚙ 設定」填入。</div>');renderList()}
  catch(e){$('#homeMsg').innerHTML=`<div class="err">${esc(e.message)}</div>${settings().cid?'':'<div class="info">第一次使用建議先按右上「⚙ 設定」填入 TDX 免費金鑰。</div>'}`;await refreshDL();if(ROUTES.length)renderList()}
 }
 $('#q').oninput=renderList;$('#onlyDl').onchange=renderList;
@@ -388,12 +398,24 @@ $('#rlist').onclick=e=>{const b=e.target.closest('.ritem');if(b)openRoute(b.data
 $('#dlAll').onclick=async()=>{
  const todo=ROUTES.filter(r=>!DL.has(r.uid));if(!todo.length){alert('全部都已下載');return}
  if(!confirm(`要下載 ${todo.length} 條路線嗎？每條約 5–20 秒，請保持畫面開啟。`))return;
- const p=$('#dlProg');p.classList.remove('hidden');let ok=0,bad=[];
- for(let i=0;i<todo.length;i++){const r=todo[i];
-  try{await downloadRoute(r,m=>p.textContent=`(${i+1}/${todo.length}) ${r.name}：${m}`);ok++;DL.add(r.uid);renderList()}catch(e){bad.push(r.name+'：'+e.message);if(/金鑰|次數/.test(e.message))break}
-  await sleep(1500)}
- p.textContent=`完成 ${ok} 條`+(bad.length?`，失敗 ${bad.length} 條：\n`+bad.join('\n'):'');p.style.whiteSpace='pre-wrap';
+ const p=$('#dlProg');p.classList.remove('hidden');p.style.whiteSpace='pre-wrap';let ok=0,bad=[],stop='';
+ try{wakeDL=await navigator.wakeLock.request('screen')}catch{}
+ // 最多跑兩輪：第一輪失敗的，休息後再補抓一次
+ for(let pass=0;pass<2&&!stop;pass++){
+  const list=pass?bad.map(b=>b.r):todo;if(!list.length)break;bad=[];let streak=0;
+  if(pass){for(let w=30;w>0;w--){p.textContent=`第一輪有 ${list.length} 條失敗，${w} 秒後自動重試…`;await sleep(1000)}}
+  for(let i=0;i<list.length;i++){const r=list[i];
+   try{await downloadRoute(r,m=>p.textContent=`${pass?'重試 ':''}(${i+1}/${list.length}) ${r.name}：${m}\n已完成 ${ok} 條`);ok++;streak=0;DL.add(r.uid);renderList()}
+   catch(e){bad.push({r,m:e.message});streak++;
+    if(/金鑰|次數/.test(e.message)&&e.net!==true&&!settings().cid){stop=e.message;break}
+    if(streak>=3){if(streak>=6){stop='連續失敗太多次，可能被伺服器限流，請過一段時間再按「全部下載」（已下載的不會重抓）';break}
+     for(let w=60;w>0;w--){p.textContent=`連續失敗 ${streak} 條，休息 ${w} 秒讓伺服器解除限流…`;await sleep(1000)}}}
+   await sleep(3000)}
+ }
+ if(wakeDL){wakeDL.release().catch(()=>{});wakeDL=null}
+ p.textContent=`完成 ${ok} 條`+(stop?`\n⚠ ${stop}`:'')+(bad.length?`\n仍失敗 ${bad.length} 條（可再按一次「全部下載」補抓）：\n`+bad.map(b=>b.r.name+'：'+b.m).join('\n'):'');
 };
+let wakeDL=null;
 
 /* ---------- Route view ---------- */
 let CUR=null,VI=0,TAB='book',map=null,layers=null,selEv=-1,markers=[];
