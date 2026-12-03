@@ -114,6 +114,7 @@ dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
   <div id="dlProg" class="muted hidden" style="margin-top:8px"></div>
  </div>
  <div id="rlist" class="rlist"></div>
+ <div class="muted" id="verFoot" style="text-align:center;margin:-16px 0 24px"></div>
 </section>
 
 <section id="route" class="hidden">
@@ -129,13 +130,14 @@ dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 </main>
 
 <dialog id="setDlg">
- <h2 style="margin:0 0 6px">設定</h2>
+ <h2 style="margin:0 0 6px">設定 <span class="muted" id="verLbl" style="font-weight:400"></span></h2>
  <div class="info">資料來自交通部 <b>TDX 運輸資料流通服務</b>（站牌、路線軌跡）與 <b>OpenStreetMap</b>（路名、號誌、地標）。<br>不填金鑰也能用，但每天次數很少；建議到 tdx.transportdata.tw 免費註冊會員，在「會員中心 → 資料服務 → API 金鑰」取得 Client Id 與 Client Secret。</div>
  <label>TDX Client Id</label><input id="sCid" type="text" autocomplete="off">
  <label>TDX Client Secret</label><input id="sSec" type="password" autocomplete="off">
  <label>客運業者名稱（篩選用）</label><input id="sOp" type="text">
  <label style="display:flex;gap:8px;align-items:center"><input id="sVoice" type="checkbox"> 跟車模式語音提示</label>
  <div class="tools" style="justify-content:flex-end;margin-top:16px">
+  <button class="sm" id="updBtn">⟳ 強制更新到最新版</button>
   <button class="sm" id="clrBtn">清除下載資料</button>
   <button class="sm" onclick="setDlg.close()">取消</button>
   <button class="sm pri" id="saveSet">儲存</button>
@@ -156,6 +158,7 @@ dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 <script>
 'use strict';
 const VER=3, STEP=10;
+const APPV='2026.12.03-6'; // App 版本（每次更新都改，用來確認手機上是不是新版）
 const TDX='https://tdx.transportdata.tw/api/basic';
 const TOKEN_URL='https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token';
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter'];
@@ -706,7 +709,17 @@ $('#mTxt').onclick=async()=>{const t=roadbookText();try{await navigator.clipboar
 $('#mPrint').onclick=()=>{menuDlg.close();if(TAB!=='book'){TAB='book';renderPane()}setTimeout(()=>window.print(),300)};
 $('#mMap').onclick=()=>{menuDlg.close();$('#map').classList.toggle('big');map&&setTimeout(()=>map.invalidateSize(),100)};
 
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+$('#verLbl').textContent='版本 '+APPV;$('#verFoot').textContent='版本 '+APPV;
+// 強制更新：只清除 App 程式的快取，不會刪掉已下載的路線、筆記、成績
+$('#updBtn').onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())if(r.scope.includes('/bus/'))await r.unregister();
+ for(const k of await caches.keys())if(k.startsWith('bus-roadbook'))await caches.delete(k)}catch{}location.replace('./?u='+Date.now())};
+if('serviceWorker' in navigator){
+ const had=!!navigator.serviceWorker.controller;
+ // 背景裝好新版時提示（不自動重新整理，以免跟車途中被打斷）
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.className='pri';
+  b.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2000;padding:14px';b.textContent='🆕 有新版本，點這裡更新';b.onclick=()=>location.reload();document.body.appendChild(b)});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+}
 initHome(false);
 </script>
 </body>
