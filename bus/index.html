@@ -71,6 +71,15 @@ input[type=search],input[type=text],input[type=password]{width:100%;padding:11px
 .follow{font-size:15px}
 .follow .big{font-size:30px;font-weight:800;margin:6px 0;line-height:1.25}
 .follow .dist{font-size:44px;font-weight:800;color:var(--acc)}
+.follow .dist2{font-size:30px;font-weight:800;color:var(--acc);white-space:nowrap}
+.follow select{padding:6px 8px;border-radius:9px;border:1px solid var(--line);background:var(--card);font-size:13px;max-width:100%}
+.frow{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.frow .dist{white-space:nowrap}
+.fhr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.up{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:16px}
+.up span:last-child{font-weight:700;white-space:nowrap}
+.upturns{font-size:13px;padding:2px 0 4px 18px}
+.upt{display:inline-block;color:var(--acc);font-weight:700;margin-right:6px}
 .bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
 .err{background:var(--acc2);color:var(--acc);padding:10px 12px;border-radius:10px;font-size:14px;white-space:pre-wrap;margin:8px 0}
 .info{background:var(--bluebg);color:var(--blue);padding:10px 12px;border-radius:10px;font-size:14px;line-height:1.6;margin:8px 0}
@@ -550,36 +559,97 @@ function renderQuiz(){
 }
 
 /* ---------- Follow (GPS) ---------- */
-let watchId=null,meMk=null,curI=0,said=new Set(),wake=null;
-function stopFollow(){if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;if(meMk){meMk.remove();meMk=null}if(wake){wake.release().catch(()=>{});wake=null}speechSynthesis&&speechSynthesis.cancel()}
-function speak(t){if(!settings().voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';speechSynthesis.speak(u)}
-function renderFollow(){
- $('#pane').innerHTML=`<div class="card follow"><div class="info">見習跟車時打開：用手機 GPS 顯示目前位置、下一個轉彎與下一站${settings().voice?'，並語音提示':''}。請由見習人員操作，駕駛勿看手機。</div>
-  <div id="fl"><button class="pri" id="fStart" style="width:100%">開始跟車</button></div></div>`;
- $('#fStart').onclick=startFollow;
+const TH=[200,100,50]; // 播報距離（公尺）
+let watchId=null,simT=null,meMk=null,curI=0,said={},wake=null,fP=null,fProj=null,fFirst=true;
+const FO=()=>Object.assign({stop:true,turn:true,arrive:true,speed:30,from:0},LS.get('followOpt',{}));
+const setFO=(k,val)=>{const o=FO();o[k]=val;LS.set('followOpt',o)};
+function stopFollow(){if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;if(simT){clearInterval(simT);simT=null}if(meMk){meMk.remove();meMk=null}if(wake){wake.release().catch(()=>{});wake=null}if(window.speechSynthesis)speechSynthesis.cancel()}
+function speak(t){if(!settings().voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';const zh=speechSynthesis.getVoices().find(x=>/^zh[-_]TW/i.test(x.lang));if(zh)u.voice=zh;speechSynthesis.speak(u)}
+const dSay=d=>d>=1000?(d/1000).toFixed(1)+'公里':Math.max(10,Math.round(d/10)*10)+'公尺';
+const turnSay=t=>t.act.t+(t.geo||!t.to?'':'，進入'+t.to);
+const realTurns=v=>v.events.filter(e=>e.type==='turn'&&e.act.k!=='S');
+const stopsOf=v=>v.events.filter(e=>e.type==='stop');
+// 站牌播報：站名＋距離＋到站前要不要轉、怎麼轉＋過站後馬上的轉彎
+function stopMsg(v,ns,lab,s){
+ const tt=realTurns(v),before=tt.filter(e=>e.s>s&&e.s<ns.s-5),after=tt.find(e=>e.s>=ns.s-5);
+ let m=`前方${lab}，下一站，${ns.name}。`;
+ m+=before.length?`到站前要先${before.slice(0,2).map(turnSay).join('，再')}${before.length>2?'，之後還有轉彎':''}。`:'到站前直行，不用轉彎。';
+ if(after&&after.s-ns.s<300)m+=after.s-ns.s<20?`過站後馬上${turnSay(after)}。`:`過站後${dSay(after.s-ns.s)}${turnSay(after)}。`;
+ return m;
 }
-async function startFollow(){
- if(!navigator.geolocation){alert('此裝置不支援定位');return}
- curI=0;said=new Set();$('#fl').innerHTML='<div class="muted">取得定位中…</div>';
+function turnMsg(t,lab,first){return `前方${lab}，${turnSay(t)}`+(first?(t.sig?'，號誌路口':'')+(t.lm?`，${t.lm.side}有${t.lm.n}`:''):'')}
+function announce(v,s){
+ const o=FO(),items=[];
+ // 回傳這次剛跨過的播報距離（例如 200/100/50），已播過的不重播
+ const hit=(key,d)=>{const a=said[key]||(said[key]=new Set());let h=0;for(const T of TH)if(d<=T&&!a.has(T)){a.add(T);h=T}return h};
+ const lab=(T,d)=>T-d>30?dSay(d):T+'公尺';
+ const nt=realTurns(v).find(e=>e.s>s-5),ns=v.events.find(e=>e.type==='stop'&&e.s>s-15),nStops=stopsOf(v).length;
+ if(o.turn&&nt){const d=nt.s-s,T=hit('t'+nt.s,d);if(T)items.push({d,m:turnMsg(nt,lab(T,d),T===TH[0])})}
+ if(ns){const d=ns.s-s;
+  if(d>15){if(o.stop){const T=hit('s'+ns.s,d);if(T)items.push({d,m:stopMsg(v,ns,lab(T,d),s)})}}
+  else if(o.arrive&&ns.seq>1&&!said['a'+ns.s]){said['a'+ns.s]=1;items.push({d,m:`到站，${ns.name}`+(ns.seq===nStops?'，本路線終點，請乘客下車':'')})}}
+ items.sort((a,b)=>a.d-b.d);if(items.length)speak(items.map(i=>i.m).join('。'));
+}
+function followView(v,s,bd,acc){
+ const off=bd>60,road=(v.roads.find(r=>s>=r.s&&s<=r.e)||{}).n||'';
+ const tt=realTurns(v),nt=tt.find(e=>e.s>s-5),ups=v.events.filter(e=>e.type==='stop'&&e.s>s-15).slice(0,10),ns=ups[0];
+ const tchip=e=>`<span class="upt">${e.act.ic} ${e.act.t}${e.geo?'':' '+esc(e.to)}</span>`;
+ let h=off?`<div class="err">偏離路線 ${Math.round(bd)} m（GPS 誤差 ±${Math.round(acc)} m），回到路線後才會播報</div>`:'';
+ if(ns){const before=tt.filter(e=>e.s>s&&e.s<ns.s-5);
+  h+=`<div class="frow"><div style="min-width:0"><div class="muted">下一站</div><div class="big">🚏 ${ns.seq}. ${esc(ns.name)}</div></div><div class="dist">${fmtD(Math.max(0,ns.s-s))}</div></div>
+  <div class="muted">${before.length?'到站前：'+before.map(tchip).join(' → '):'到站前直行，不用轉彎'}</div>`}
+ else h+='<div class="big">已過終點站</div>';
+ h+=`<hr class="fhr">${nt?`<div class="frow"><div><div class="muted">下一個轉彎</div><div style="font-size:22px;font-weight:800">${nt.act.ic} ${nt.act.t} ${nt.geo?'':esc(nt.to)}</div><div class="muted">${nt.sig?'🚦號誌路口　':''}${nt.lm?esc(nt.lm.side+' '+nt.lm.n):''}</div></div><div class="dist2">${fmtD(Math.max(0,nt.s-s))}</div></div>`:'<div class="muted">之後沒有轉彎，直行到終點</div>'}
+  <hr class="fhr"><div class="muted">目前道路：${esc(road)||'—'}　GPS ±${Math.round(acc)} m</div>
+  <div class="ups"><div class="muted" style="margin:8px 0 2px">各站距離</div>`;
+ let prev=s;for(const st of ups){const between=tt.filter(e=>e.s>prev&&e.s<st.s-5);
+  if(between.length)h+=`<div class="upturns">${between.map(tchip).join(' ')}</div>`;
+  h+=`<div class="up"><span><b>${st.seq}</b> ${esc(st.name)}</span><span>${fmtD(Math.max(0,st.s-s))}</span></div>`;prev=st.s}
+ return h+'</div>';
+}
+function onPos(v,la,lo,acc){
+ const [x,y]=fProj(la,lo);
+ let bi=0,bd=1e9;const scan=(a,b)=>{for(let i=Math.max(0,a);i<Math.min(fP.length,b);i++){const d=Math.hypot(fP[i][0]-x,fP[i][1]-y);if(d<bd){bd=d;bi=i}}};
+ scan(curI-20,curI+400);if(bd>80)scan(0,fP.length);curI=bi;const s=bi*STEP;
+ if(window.L&&map){if(!meMk)meMk=L.circleMarker([la,lo],{radius:9,color:'#fff',weight:3,fillColor:'#1d5fbf',fillOpacity:1}).addTo(map);meMk.setLatLng([la,lo]);map.setView([la,lo],Math.max(map.getZoom(),17))}
+ const fl=$('#fl');if(fl)fl.innerHTML=followView(v,s,bd,acc);
+ if(bd>60)return;
+ if(fFirst){fFirst=false;const ns=v.events.find(e=>e.type==='stop'&&e.s>s+15);if(ns&&ns.s-s>TH[0]+20)speak(`下一站，${ns.name}，還有${dSay(ns.s-s)}`)}
+ announce(v,s);
+}
+function renderFollow(){
+ const o=FO(),v=V(),st=stopsOf(v);
+ $('#pane').innerHTML=`<div class="card follow"><div class="info">見習跟車時打開：GPS 顯示到每個站牌的距離，在 <b>200、100、50 公尺</b>語音播報下一站站名、距離、要不要轉彎、怎麼轉。請由見習人員操作，駕駛勿看手機。</div>
+  <div id="fl"></div>
+  <div id="fctl"><button class="pri" id="fStart" style="width:100%">📍 開始跟車（GPS）</button>
+   <div class="tools"><button class="sm" id="fSim">▶ 模擬行駛（在家練習）</button>
+    <select id="fFrom" class="sm">${st.map((x,i)=>`<option value="${i}" ${i===Math.min(o.from,st.length-1)?'selected':''}>從 ${x.seq}. ${esc(x.name)}</option>`).join('')}</select>
+    <select id="fSpd">${[20,30,40,60,100].map(k=>`<option value="${k}" ${k===o.speed?'selected':''}>${k} km/h${k>=60?'（快轉）':''}</option>`).join('')}</select></div></div>
+  <div class="tools"><label><input type="checkbox" id="oVoice" ${settings().voice?'checked':''}> 🔊 語音</label>
+   <label><input type="checkbox" id="oStop" ${o.stop?'checked':''}> 站牌播報</label>
+   <label><input type="checkbox" id="oTurn" ${o.turn?'checked':''}> 轉彎播報</label>
+   <label><input type="checkbox" id="oArr" ${o.arrive?'checked':''}> 到站提醒</label>
+   <button class="sm" id="fTest">測試語音</button></div></div>`;
+ $('#fStart').onclick=()=>startFollow(false);$('#fSim').onclick=()=>startFollow(true);
+ $('#fFrom').onchange=e=>setFO('from',+e.target.value);$('#fSpd').onchange=e=>setFO('speed',+e.target.value);
+ $('#oVoice').onchange=e=>LS.set('settings',Object.assign(settings(),{voice:e.target.checked}));
+ $('#oStop').onchange=e=>setFO('stop',e.target.checked);$('#oTurn').onchange=e=>setFO('turn',e.target.checked);$('#oArr').onchange=e=>setFO('arrive',e.target.checked);
+ $('#fTest').onclick=()=>{const ns=st[1]||st[0];if(!settings().voice){alert('請先勾選「🔊 語音」');return}speak(stopMsg(v,ns,'200公尺',ns.s-200))};
+}
+async function startFollow(sim){
+ stopFollow();
+ const v=V();fProj=mkProj(v.pts[0][0],v.pts[0][1]);fP=v.pts.map(p=>fProj(p[0],p[1]));curI=0;said={};fFirst=true;
+ speak(sim?'開始模擬行駛':'開始跟車'); // 必須在點擊當下先講一句，手機瀏覽器才允許之後的語音
+ $('#fctl').innerHTML='<button id="fStop" style="width:100%">■ 停止</button>';$('#fStop').onclick=()=>{stopFollow();renderFollow()};
+ $('#fl').innerHTML=`<div class="muted">${sim?'模擬開始…':'取得定位中…'}</div>`;$('#pane').scrollIntoView({behavior:'smooth'});
  try{wake=await navigator.wakeLock.request('screen')}catch{}
- const v=V();PJ=mkProj(v.pts[0][0],v.pts[0][1]);const P=v.pts.map(p=>PJ(p[0],p[1]));
- watchId=navigator.geolocation.watchPosition(pos=>{
-  const {latitude:la,longitude:lo,accuracy}=pos.coords;const [x,y]=PJ(la,lo);
-  let bi=-1,bd=1e9;const scan=(a,b)=>{for(let i=Math.max(0,a);i<Math.min(P.length,b);i++){const d=Math.hypot(P[i][0]-x,P[i][1]-y);if(d<bd){bd=d;bi=i}}};
-  scan(curI-20,curI+400);if(bd>80)scan(0,P.length);curI=bi;const s=bi*STEP;
-  if(window.L&&map){if(!meMk)meMk=L.circleMarker([la,lo],{radius:9,color:'#fff',weight:3,fillColor:'#1d5fbf',fillOpacity:1}).addTo(map);meMk.setLatLng([la,lo]);map.setView([la,lo],Math.max(map.getZoom(),17))}
-  const nt=v.events.find(e=>e.type==='turn'&&e.act.k!=='S'&&e.s>s-5),ns=v.events.find(e=>e.type==='stop'&&e.s>s-15);
-  const road=(v.roads.find(r=>s>=r.s&&s<=r.e)||{}).n||'';
-  const off=bd>60;
-  $('#fl').innerHTML=`${off?`<div class="err">偏離路線 ${Math.round(bd)} m（GPS 誤差 ±${Math.round(accuracy)} m）</div>`:''}
-   <div class="muted">目前道路</div><div style="font-size:20px;font-weight:700">${esc(road)}</div><hr style="border:0;border-top:1px solid var(--line)">
-   ${nt?`<div class="muted">下一個動作</div><div class="dist">${fmtD(Math.max(0,nt.s-s))}</div><div class="big">${nt.act.ic} ${nt.act.t} ${esc(nt.to)}</div><div class="muted">${nt.sig?'🚦號誌路口　':''}${nt.lm?esc(nt.lm.side+' '+nt.lm.n):''}</div>`:'<div class="big">直走到終點</div>'}
-   <hr style="border:0;border-top:1px solid var(--line)">${ns?`<div class="muted">下一站（${fmtD(Math.max(0,ns.s-s))}）</div><div style="font-size:22px;font-weight:700">🚏 ${ns.seq}. ${esc(ns.name)}</div>`:''}
-   <button id="fStop" style="width:100%;margin-top:12px">停止跟車</button>`;
-  $('#fStop').onclick=()=>{stopFollow();renderFollow()};
-  if(!off){if(nt&&nt.s-s<180&&!said.has('t'+nt.s)){said.add('t'+nt.s);speak(`前方${Math.round((nt.s-s)/10)*10}公尺，${nt.act.t}，${nt.to}`)}
-   if(ns&&ns.s-s<120&&!said.has('s'+ns.s)){said.add('s'+ns.s);speak(`下一站，${ns.name}`)}}
- },err=>{$('#fl').innerHTML=`<div class="err">定位失敗：${esc(err.message)}</div><button class="pri" id="fStart">重試</button>`;$('#fStart').onclick=startFollow},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+ if(sim){const o=FO(),st=stopsOf(v),start=st[Math.min(o.from,st.length-1)];let s=Math.max(0,start.s-(start.seq>1?250:0));const sp=o.speed/3.6;
+  const tick=()=>{const i=Math.min(v.pts.length-1,Math.round(s/STEP));onPos(v,v.pts[i][0],v.pts[i][1],5);
+   if(i>=v.pts.length-1){clearInterval(simT);simT=null;speak('模擬結束')}s+=sp};
+  curI=Math.round(s/STEP);tick();simT=setInterval(tick,1000);return}
+ if(!navigator.geolocation){$('#fl').innerHTML='<div class="err">此裝置不支援定位</div>';return}
+ watchId=navigator.geolocation.watchPosition(p=>onPos(v,p.coords.latitude,p.coords.longitude,p.coords.accuracy),
+  err=>{$('#fl').innerHTML=`<div class="err">定位失敗：${esc(err.message)}（請允許此網頁使用位置）</div>`},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
 }
 
 function renderPane(){if(!CUR)return;if(TAB==='book')renderBook();else if(TAB==='quiz')renderQuiz();else renderFollow()}
