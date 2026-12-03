@@ -560,10 +560,10 @@ function renderQuiz(){
 
 /* ---------- Follow (GPS) ---------- */
 const TH=[200,100,50]; // 播報距離（公尺）
-let watchId=null,simT=null,meMk=null,curI=0,said={},wake=null,fP=null,fProj=null,fFirst=true;
+let watchId=null,simT=null,meMk=null,said={},wake=null,fFirst=true,FX=null;
 const FO=()=>Object.assign({stop:true,turn:true,arrive:true,speed:30,from:0},LS.get('followOpt',{}));
 const setFO=(k,val)=>{const o=FO();o[k]=val;LS.set('followOpt',o)};
-function stopFollow(){if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;if(simT){clearInterval(simT);simT=null}if(meMk){meMk.remove();meMk=null}if(wake){wake.release().catch(()=>{});wake=null}if(window.speechSynthesis)speechSynthesis.cancel()}
+function stopFollow(){FX=null;if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;if(simT){clearInterval(simT);simT=null}if(meMk){meMk.remove();meMk=null}if(wake){wake.release().catch(()=>{});wake=null}if(window.speechSynthesis)speechSynthesis.cancel()}
 function speak(t){if(!settings().voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';const zh=speechSynthesis.getVoices().find(x=>/^zh[-_]TW/i.test(x.lang));if(zh)u.voice=zh;speechSynthesis.speak(u)}
 const dSay=d=>d>=1000?(d/1000).toFixed(1)+'公里':Math.max(10,Math.round(d/10)*10)+'公尺';
 const turnSay=t=>t.act.t+(t.geo||!t.to?'':'，進入'+t.to);
@@ -594,7 +594,7 @@ function followView(v,s,bd,acc){
  const off=bd>60,road=(v.roads.find(r=>s>=r.s&&s<=r.e)||{}).n||'';
  const tt=realTurns(v),nt=tt.find(e=>e.s>s-5),ups=v.events.filter(e=>e.type==='stop'&&e.s>s-15).slice(0,10),ns=ups[0];
  const tchip=e=>`<span class="upt">${e.act.ic} ${e.act.t}${e.geo?'':' '+esc(e.to)}</span>`;
- let h=off?`<div class="err">偏離路線 ${Math.round(bd)} m（GPS 誤差 ±${Math.round(acc)} m），回到路線後才會播報</div>`:'';
+ let h=off?`<div class="err">GPS 離路線 ${Math.round(bd)} m（誤差 ±${Math.round(acc)} m），位置可能不準</div>`:'';
  if(ns){const before=tt.filter(e=>e.s>s&&e.s<ns.s-5);
   h+=`<div class="frow"><div style="min-width:0"><div class="muted">下一站</div><div class="big">🚏 ${ns.seq}. ${esc(ns.name)}</div></div><div class="dist">${fmtD(Math.max(0,ns.s-s))}</div></div>
   <div class="muted">${before.length?'到站前：'+before.map(tchip).join(' → '):'到站前直行，不用轉彎'}</div>`}
@@ -607,14 +607,47 @@ function followView(v,s,bd,acc){
   h+=`<div class="up"><span><b>${st.seq}</b> ${esc(st.name)}</span><span>${fmtD(Math.max(0,st.s-s))}</span></div>`;prev=st.s}
  return h+'</div>';
 }
-function onPos(v,la,lo,acc){
- const [x,y]=fProj(la,lo);
- let bi=0,bd=1e9;const scan=(a,b)=>{for(let i=Math.max(0,a);i<Math.min(fP.length,b);i++){const d=Math.hypot(fP[i][0]-x,fP[i][1]-y);if(d<bd){bd=d;bi=i}}};
- scan(curI-20,curI+400);if(bd>80)scan(0,fP.length);curI=bi;const s=bi*STEP;
- if(window.L&&map){if(!meMk)meMk=L.circleMarker([la,lo],{radius:9,color:'#fff',weight:3,fillColor:'#1d5fbf',fillOpacity:1}).addTo(map);meMk.setLatLng([la,lo]);map.setView([la,lo],Math.max(map.getZoom(),17))}
- const fl=$('#fl');if(fl)fl.innerHTML=followView(v,s,bd,acc);
- if(bd>60)return;
- if(fFirst){fFirst=false;const ns=v.events.find(e=>e.type==='stop'&&e.s>s+15);if(ns&&ns.s-s>TH[0]+20)speak(`下一站，${ns.name}，還有${dSay(ns.s-s)}`)}
+// 在某個方向（去程/返程）的路線上找目前位置：距離近、行進方向一致、而且接得上上一次的位置
+function fxLocate(k,x,y,h,prev,lim){const {P,H}=FX.vs[k];let bi=-1,bs=1e9,bd=1e9;
+ for(let i=0;i<P.length;i++){const d=Math.hypot(P[i][0]-x,P[i][1]-y);if(d>lim)continue;let sc=d;
+  if(h!=null){const a=Math.abs(dAng(h,H[i]));if(a>100)continue;sc+=a*0.4}
+  if(prev!=null){const j=(i-prev)*STEP;if(j<-80||j>3000)sc+=150}
+  if(sc<bs){bs=sc;bi=i;bd=d}}
+ return bi<0?null:{k,i:bi,d:bd,sc:bs}}
+function fxSwitch(k){FX.vi=k;FX.cur=null;FX.swN=0;FX.switched=true;VI=k;LS.set('vi:'+CUR.meta.uid,k);said={};fFirst=true;renderVariants();drawMap()}
+// 還沒開始移動時，若附近同時有兩段路線（去程返程同一條路、或繞回同一條路），先不要猜
+function fxAmbig(x,y,lim){const g=[];FX.vs.forEach(V=>{let last=-99,bd=1e9;V.P.forEach((q,i)=>{const d=Math.hypot(q[0]-x,q[1]-y);if(d>lim)return;if(i-last>20&&bd<1e9){g.push(bd);bd=1e9}bd=Math.min(bd,d);last=i});if(bd<1e9)g.push(bd)});
+ if(g.length<2)return false;const mn=Math.min(...g);return g.filter(d=>d<mn+25).length>1}
+function onFix(la,lo,acc,gh,spd){
+ if(!FX)return;const [x,y]=FX.proj(la,lo);
+ // 行進方向：車子在動時用 GPS 的方向，否則用最近移動的軌跡算
+ if(gh!=null&&!isNaN(gh)&&spd>1.5)FX.h=gh;
+ else if(!FX.anchor)FX.anchor={x,y};
+ else if(Math.hypot(x-FX.anchor.x,y-FX.anchor.y)>=Math.max(15,Math.min(acc,40))){FX.h=brg(FX.anchor,{x,y});FX.anchor={x,y}}
+ const lim=Math.max(60,Math.min(acc*1.5,150));
+ if(!FX.sim&&FX.h==null&&FX.cur==null&&fxAmbig(x,y,lim)){
+  if(window.L&&map){if(!meMk)meMk=L.circleMarker([la,lo],{radius:9,color:'#fff',weight:3,fillColor:'#1d5fbf',fillOpacity:1}).addTo(map);meMk.setLatLng([la,lo]);map.setView([la,lo],Math.max(map.getZoom(),17))}
+  const fl=$('#fl');if(fl)fl.innerHTML='<div class="info">📍 已在路線上。這裡去程、返程都會經過，<b>開始行駛約 20 公尺後</b>會自動判斷方向並開始播報。</div>';
+  if(!FX.ambSaid){FX.ambSaid=true;speak('已在路線上，開始行駛後自動判斷方向')}return}
+ let cur=fxLocate(FX.vi,x,y,FX.h,FX.cur,lim),best=cur;
+ if(!FX.sim){ // 自動判斷去程/返程（含終點折返後接返程）
+  for(let k=0;k<FX.vs.length;k++){if(k===FX.vi)continue;const r=fxLocate(k,x,y,FX.h,null,lim);if(r&&(!best||r.sc<best.sc-25))best=r}
+  if(best&&best.k!==FX.vi){if(!cur||++FX.swN>=3){fxSwitch(best.k);cur=best}}else FX.swN=0}
+ if(!cur)cur=fxLocate(FX.vi,x,y,null,FX.cur,lim); // 停車或迴轉中：只看距離
+ const v=CUR.variants[FX.vi],fl=$('#fl');
+ if(window.L&&map){if(!meMk)meMk=L.circleMarker([la,lo],{radius:9,color:'#fff',weight:3,fillColor:'#1d5fbf',fillOpacity:1}).addTo(map);meMk.setLatLng([la,lo]);map.setView([la,lo],Math.max(map.getZoom(),cur?17:15))}
+ if(!cur){ // 不在路線上：顯示離路線多遠、最近站牌，回到路線後自動接著播報
+  let bd=1e9;for(const q of FX.vs[FX.vi].P)bd=Math.min(bd,Math.hypot(q[0]-x,q[1]-y));
+  let nst=null,nd=1e9;for(const e of stopsOf(v)){const q=FX.proj(e.lat,e.lon),d=Math.hypot(q[0]-x,q[1]-y);if(d<nd){nd=d;nst=e}}
+  if(fl)fl.innerHTML=`<div class="err">目前不在這條路線上（離路線約 ${fmtD(bd)}，GPS ±${Math.round(acc)} m）<br>回到路線上會自動接著播報。</div>${nst?`<div class="muted" style="margin-top:6px">最近的站牌：${nst.seq}. ${esc(nst.name)}（直線 ${fmtD(nd)}）</div>`:''}`;
+  if(Date.now()-(FX.offAt||0)>60000){FX.offAt=Date.now();speak(`目前不在路線上，離路線約${dSay(bd)}，回到路線後會自動播報`)}
+  fFirst=true;return}
+ FX.cur=cur.i;const s=cur.i*STEP;
+ if(fl)fl.innerHTML=followView(v,s,cur.d,acc);
+ if(fFirst){fFirst=false;const ns=v.events.find(e=>e.type==='stop'&&e.s>s+15);
+  const pre=FX.sim?'':(FX.switched?'已切換到，':'')+v.label+'，';FX.switched=false;
+  if(ns&&ns.s-s>TH[0]+20)speak(`${pre}下一站，${ns.name}，還有${dSay(ns.s-s)}`);
+  else if(pre)speak(pre)}
  announce(v,s);
 }
 function renderFollow(){
@@ -638,17 +671,21 @@ function renderFollow(){
 }
 async function startFollow(sim){
  stopFollow();
- const v=V();fProj=mkProj(v.pts[0][0],v.pts[0][1]);fP=v.pts.map(p=>fProj(p[0],p[1]));curI=0;said={};fFirst=true;
+ const vs=CUR.variants,p0=vs[0].pts[0],proj=mkProj(p0[0],p0[1]);
+ FX={sim,proj,vi:VI,cur:null,h:null,anchor:null,swN:0,offAt:0,vs:vs.map(v=>{const P=v.pts.map(p=>proj(p[0],p[1])),n=P.length,pt=i=>({x:P[i][0],y:P[i][1]});
+  return{P,H:P.map((_,i)=>brg(pt(Math.max(0,i-2)),pt(Math.min(n-1,i+2))))}})};
+ said={};fFirst=true;
  speak(sim?'開始模擬行駛':'開始跟車'); // 必須在點擊當下先講一句，手機瀏覽器才允許之後的語音
  $('#fctl').innerHTML='<button id="fStop" style="width:100%">■ 停止</button>';$('#fStop').onclick=()=>{stopFollow();renderFollow()};
- $('#fl').innerHTML=`<div class="muted">${sim?'模擬開始…':'取得定位中…'}</div>`;$('#pane').scrollIntoView({behavior:'smooth'});
+ $('#fl').innerHTML=`<div class="muted">${sim?'模擬開始…':'取得定位中…（會自動判斷你在哪個位置、哪個方向）'}</div>`;$('#pane').scrollIntoView({behavior:'smooth'});
  try{wake=await navigator.wakeLock.request('screen')}catch{}
- if(sim){const o=FO(),st=stopsOf(v),start=st[Math.min(o.from,st.length-1)];let s=Math.max(0,start.s-(start.seq>1?250:0));const sp=o.speed/3.6;
-  const tick=()=>{const i=Math.min(v.pts.length-1,Math.round(s/STEP));onPos(v,v.pts[i][0],v.pts[i][1],5);
+ if(sim){const v=V(),o=FO(),st=stopsOf(v),start=st[Math.min(o.from,st.length-1)];let s=Math.max(0,start.s-(start.seq>1?250:0));const sp=o.speed/3.6;
+  FX.cur=Math.round(s/STEP);
+  const tick=()=>{const i=Math.min(v.pts.length-1,Math.round(s/STEP));onFix(v.pts[i][0],v.pts[i][1],5,null,0);
    if(i>=v.pts.length-1){clearInterval(simT);simT=null;speak('模擬結束')}s+=sp};
-  curI=Math.round(s/STEP);tick();simT=setInterval(tick,1000);return}
+  tick();simT=setInterval(tick,1000);return}
  if(!navigator.geolocation){$('#fl').innerHTML='<div class="err">此裝置不支援定位</div>';return}
- watchId=navigator.geolocation.watchPosition(p=>onPos(v,p.coords.latitude,p.coords.longitude,p.coords.accuracy),
+ watchId=navigator.geolocation.watchPosition(p=>onFix(p.coords.latitude,p.coords.longitude,p.coords.accuracy,p.coords.heading,p.coords.speed||0),
   err=>{$('#fl').innerHTML=`<div class="err">定位失敗：${esc(err.message)}（請允許此網頁使用位置）</div>`},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
 }
 
