@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#c4302b">
-<meta name="description" content="新店客運路線見習：站牌、路口轉彎、地標與號誌，背誦與測驗。">
+<meta name="description" content="新店客運、豪泰客運路線見習：站牌、路口轉彎、地標與號誌，背誦與測驗。">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -33,7 +33,7 @@ input[type=search],input[type=text],input[type=password]{width:100%;padding:11px
 .ritem b{font-size:18px;display:block}
 .ritem small{display:block;color:var(--mut);font-size:12px;margin-top:3px;line-height:1.35}
 .badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:20px;background:var(--line);color:var(--mut);margin-right:4px;font-weight:600}
-.badge.ok{background:var(--okbg);color:var(--ok)}.badge.dl{background:var(--bluebg);color:var(--blue)}
+.badge.ok{background:var(--okbg);color:var(--ok)}.badge.op{background:var(--acc2);color:var(--acc)}.badge.dl{background:var(--bluebg);color:var(--blue)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0;scrollbar-width:none}
 .chip{white-space:nowrap;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:14px}
 .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -106,6 +106,7 @@ dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
  <div id="homeMsg"></div>
  <div class="card" style="margin-top:12px">
   <input id="q" type="search" placeholder="搜尋路線或站名，例如 綠1、碧潭、849">
+  <div id="opChips" class="chips" style="padding-bottom:0"></div>
   <div id="homeBtns" class="tools" style="margin-bottom:0">
    <button class="sm" id="reloadList">↻ 更新路線清單</button>
    <button class="sm" id="dlAll">⬇ 全部下載（離線用）</button>
@@ -134,7 +135,7 @@ dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
  <div class="info">資料來自交通部 <b>TDX 運輸資料流通服務</b>（站牌、路線軌跡）與 <b>OpenStreetMap</b>（路名、號誌、地標）。<br>不填金鑰也能用，但每天次數很少；建議到 tdx.transportdata.tw 免費註冊會員，在「會員中心 → 資料服務 → API 金鑰」取得 Client Id 與 Client Secret。</div>
  <label>TDX Client Id</label><input id="sCid" type="text" autocomplete="off">
  <label>TDX Client Secret</label><input id="sSec" type="password" autocomplete="off">
- <label>客運業者名稱（篩選用）</label><input id="sOp" type="text">
+ <label>客運業者（可填多家，用逗號分開）</label><input id="sOp" type="text" placeholder="新店客運,豪泰客運">
  <label style="display:flex;gap:8px;align-items:center"><input id="sVoice" type="checkbox"> 跟車模式語音提示</label>
  <div class="tools" style="justify-content:flex-end;margin-top:16px">
   <button class="sm" id="updBtn">⟳ 強制更新到最新版</button>
@@ -158,7 +159,7 @@ dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 <script>
 'use strict';
 const VER=3, STEP=10;
-const APPV='2026.12.03-7'; // App 版本（每次更新都改，用來確認手機上是不是新版）
+const APPV='2026.12.06-1'; // App 版本（每次更新都改，用來確認手機上是不是新版）
 const TDX='https://tdx.transportdata.tw/api/basic';
 const TOKEN_URL='https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token';
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter'];
@@ -169,7 +170,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const fmtD=m=>m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m';
-const settings=()=>Object.assign({cid:'',secret:'',op:'新店客運',voice:true},LS.get('settings',{}));
+const DEF_OP='新店客運,豪泰客運';
+const settings=()=>{const s=Object.assign({cid:'',secret:'',op:DEF_OP,voice:true},LS.get('settings',{}));
+ if(!s.opV){if(!s.op||s.op==='新店客運')s.op=DEF_OP;s.opV=2} // 舊版只有新店客運 → 自動加上豪泰客運
+ return s};
+const opList=()=>{const a=settings().op.split(/[,，、;；\s]+/).map(x=>x.trim()).filter(Boolean);return a.length?a:DEF_OP.split(',')};
+const opShort=n=>n.replace(/(客運|汽車|交通|股份有限公司|公司)+$/,'')||n;
 
 /* ---------- IndexedDB ---------- */
 const DB={_db:null,
@@ -221,7 +227,8 @@ async function overpass(q,onMsg=()=>{},rounds=2){
 }
 
 /* ---------- Route list ---------- */
-const opMatch=r=>{const kw=settings().op.trim()||'新店客運';return (r.Operators||[]).some(o=>((o.OperatorName&&o.OperatorName.Zh_tw)||'').includes(kw))};
+// 這條路線屬於設定中的哪幾家業者（聯營路線可能同時屬於兩家）
+const routeOps=r=>{const names=(r.Operators||[]).map(o=>(o.OperatorName&&o.OperatorName.Zh_tw)||'');return opList().filter(k=>names.some(n=>n.includes(k)))};
 async function loadRouteList(force){
  const c=await DB.get('routes');
  if(c&&!force&&c.op===settings().op) return c.list;
@@ -231,12 +238,14 @@ async function loadRouteList(force){
   try{arr=await tdx(`/v2/Bus/Route/${sc.p}?$select=RouteUID,RouteName,Operators,DepartureStopNameZh,DestinationStopNameZh`)}
   catch(e){try{arr=await tdx(`/v2/Bus/Route/${sc.p}`)}catch(e2){errs.push(sc.n+'：'+e2.message);continue}}
   for(const r of arr){
-   if(!opMatch(r)) continue;
-   const name=r.RouteName&&r.RouteName.Zh_tw; if(!name||seen.has(name)) continue; seen.add(name);
-   out.push({uid:r.RouteUID,name,scope:sc.p,city:sc.n,from:r.DepartureStopNameZh||'',to:r.DestinationStopNameZh||''});
+   const ops=routeOps(r);if(!ops.length) continue;
+   const name=r.RouteName&&r.RouteName.Zh_tw;if(!name) continue;
+   const from=r.DepartureStopNameZh||'',to=r.DestinationStopNameZh||'',key=name+'|'+from+'|'+to;
+   if(seen.has(key)){const o=out.find(x=>x.key===key);ops.forEach(k=>{if(!o.ops.includes(k))o.ops.push(k)});continue}seen.add(key); // 台北、新北重複列出的聯營路線只留一筆
+   out.push({uid:r.RouteUID,name,scope:sc.p,city:sc.n,from,to,ops,key});
   }
  }
- if(!out.length) throw new Error(errs.length?errs.join('\n'):'找不到「'+settings().op+'」的路線');
+ if(!out.length) throw new Error(errs.length?errs.join('\n'):'找不到「'+opList().join('、')+'」的路線');
  out.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant',{numeric:true}));
  await DB.set('routes',{list:out,op:settings().op,at:Date.now()});
  return out;
@@ -407,22 +416,31 @@ async function downloadRoute(r,onMsg=()=>{}){
 /* ---------- Home ---------- */
 let ROUTES=[],DL=new Set(),PT={};
 async function refreshDL(){DL=new Set((await DB.keys()).filter(k=>String(k).startsWith('route:')).map(k=>k.slice(6)))}
+const rOps=r=>r.ops||[opList()[0]];
+// 目前畫面上列出的路線（業者篩選＋搜尋＋只看已下載）
+function visibleRoutes(){const q=$('#q').value.trim(),only=$('#onlyDl').checked,f=LS.get('opF','');
+ return ROUTES.filter(r=>(!f||rOps(r).includes(f))&&(!only||DL.has(r.uid))&&(!q||r.name.includes(q)||r.from.includes(q)||r.to.includes(q)||rOps(r).some(o=>o.includes(q))))}
+function renderChips(){const ops=opList(),f=LS.get('opF','');
+ if(ops.length<2||!ROUTES.length){$('#opChips').innerHTML='';return}
+ if(f&&!ops.includes(f))LS.set('opF','');
+ $('#opChips').innerHTML=[['','全部',ROUTES.length],...ops.map(o=>[o,o,ROUTES.filter(r=>rOps(r).includes(o)).length])].map(([k,n,c])=>`<button class="chip ${k===LS.get('opF','')?'on':''}" data-op="${esc(k)}">${esc(n)} ${c}</button>`).join('')}
+$('#opChips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;LS.set('opF',b.dataset.op);renderList()};
 function renderList(){
- PT=LS.get('partial',{});const q=$('#q').value.trim(),only=$('#onlyDl').checked,learned=LS.get('learned',{});
- const L=ROUTES.filter(r=>(!only||DL.has(r.uid))&&(!q||r.name.includes(q)||r.from.includes(q)||r.to.includes(q)));
- $('#rlist').innerHTML=L.map(r=>{const st=LS.get('stat:'+r.uid,null);return `<button class="ritem" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>${esc(r.from)} ⇄ ${esc(r.to)}</small><small>${learned[r.uid]?'<span class="badge ok">★ 已熟記</span>':''}${DL.has(r.uid)?(PT[r.uid]?'<span class="badge" style="color:var(--warn)">缺路名</span>':'<span class="badge dl">已下載</span>'):''}${st&&st.n?`<span class="badge">測驗 ${Math.round(st.ok/st.n*100)}%</span>`:''}<span class="badge">${esc(r.city)}</span></small></button>`}).join('')||'<div class="muted">沒有符合的路線</div>';
+ PT=LS.get('partial',{});const learned=LS.get('learned',{}),multi=opList().length>1;renderChips();
+ const L=visibleRoutes();
+ $('#rlist').innerHTML=L.map(r=>{const st=LS.get('stat:'+r.uid,null);return `<button class="ritem" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>${esc(r.from)} ⇄ ${esc(r.to)}</small><small>${learned[r.uid]?'<span class="badge ok">★ 已熟記</span>':''}${DL.has(r.uid)?(PT[r.uid]?'<span class="badge" style="color:var(--warn)">缺路名</span>':'<span class="badge dl">已下載</span>'):''}${st&&st.n?`<span class="badge">測驗 ${Math.round(st.ok/st.n*100)}%</span>`:''}${multi?rOps(r).map(o=>`<span class="badge op">${esc(opShort(o))}</span>`).join(''):''}<span class="badge">${esc(r.city)}</span></small></button>`}).join('')||'<div class="muted">沒有符合的路線</div>';
 }
 async function initHome(force){
  $('#homeMsg').innerHTML='<div class="info">載入路線清單中…</div>';
- try{ROUTES=await loadRouteList(force);await refreshDL();$('#homeMsg').innerHTML=`<div class="muted" style="margin-top:10px">「${esc(settings().op)}」共 ${ROUTES.length} 條路線。點路線→自動下載站牌與轉彎路書（下載過就能離線看）。</div>`+(settings().cid?'':'<div class="err">⚠ 尚未設定 TDX 金鑰，免金鑰每天只能查很少次，「全部下載」一定會失敗。請按右上「⚙ 設定」填入。</div>');renderList()}
+ try{ROUTES=await loadRouteList(force);await refreshDL();$('#homeMsg').innerHTML=`<div class="muted" style="margin-top:10px">「${esc(opList().join('、'))}」共 ${ROUTES.length} 條路線。點路線→自動下載站牌與轉彎路書（下載過就能離線看）。</div>`+(settings().cid?'':'<div class="err">⚠ 尚未設定 TDX 金鑰，免金鑰每天只能查很少次，「全部下載」一定會失敗。請按右上「⚙ 設定」填入。</div>');renderList()}
  catch(e){$('#homeMsg').innerHTML=`<div class="err">${esc(e.message)}</div>${settings().cid?'':'<div class="info">第一次使用建議先按右上「⚙ 設定」填入 TDX 免費金鑰。</div>'}`;await refreshDL();if(ROUTES.length)renderList()}
 }
 $('#q').oninput=renderList;$('#onlyDl').onchange=renderList;
 $('#reloadList').onclick=()=>initHome(true);
 $('#rlist').onclick=e=>{const b=e.target.closest('.ritem');if(b)openRoute(b.dataset.uid)};
 $('#dlAll').onclick=async()=>{
- const pt=LS.get('partial',{});const todo=ROUTES.filter(r=>!DL.has(r.uid)||pt[r.uid]);if(!todo.length){alert('全部都已下載');return}
- if(!confirm(`要下載 ${todo.length} 條路線嗎？每條約 5–20 秒，請保持畫面開啟。`))return;
+ const pt=LS.get('partial',{}),f=LS.get('opF','');const todo=visibleRoutes().filter(r=>!DL.has(r.uid)||pt[r.uid]);if(!todo.length){alert('列表中的路線都已下載');return}
+ if(!confirm(`要下載${f?'「'+f+'」':'列表中'} ${todo.length} 條路線嗎？每條約 5–20 秒，請保持畫面開啟。`))return;
  const p=$('#dlProg');p.classList.remove('hidden');p.style.whiteSpace='pre-wrap';let ok=0,bad=[],stop='';
  try{wakeDL=await navigator.wakeLock.request('screen')}catch{}
  // 最多跑兩輪：第一輪失敗的，休息後再補抓一次
@@ -701,7 +719,7 @@ function show(w){$('#home').classList.toggle('hidden',w!=='home');$('#route').cl
 $('#backBtn').onclick=()=>history.back();
 window.onpopstate=()=>show('home');
 $('#setBtn').onclick=()=>{const s=settings();$('#sCid').value=s.cid;$('#sSec').value=s.secret;$('#sOp').value=s.op;$('#sVoice').checked=s.voice;setDlg.showModal()};
-$('#saveSet').onclick=()=>{const old=settings();const s={cid:$('#sCid').value.trim(),secret:$('#sSec').value.trim(),op:$('#sOp').value.trim()||'新店客運',voice:$('#sVoice').checked};LS.set('settings',s);LS.set('tdxToken',null);setDlg.close();if(s.op!==old.op||!ROUTES.length)initHome(true)};
+$('#saveSet').onclick=()=>{const old=settings();const s={cid:$('#sCid').value.trim(),secret:$('#sSec').value.trim(),op:$('#sOp').value.trim()||DEF_OP,opV:2,voice:$('#sVoice').checked};LS.set('settings',s);LS.set('tdxToken',null);setDlg.close();if(s.op!==old.op||!ROUTES.length)initHome(true)};
 $('#clrBtn').onclick=async()=>{if(confirm('刪除所有已下載的路線資料？（筆記與成績保留）')){await DB.clear();DL.clear();setDlg.close();initHome(true)}};
 $('#menuBtn').onclick=()=>menuDlg.showModal();
 $('#mRe').onclick=()=>{menuDlg.close();openRoute(CUR.meta.uid,true)};
