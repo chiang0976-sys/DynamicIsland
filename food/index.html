@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a64c8">
+<meta name="description" content="糖尿病友善外食地圖：附近健康餐、自助餐、超商，超商挑選指南、隱藏糖檢查與碳水計算。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<title>控糖飲食地圖</title>
+<style>
+:root{--bg:#f3f6fa;--card:#fff;--fg:#16202b;--mut:#5f6b78;--line:#e1e7ee;--acc:#1a64c8;--acc2:#e6effb;
+ --ok:#1d7d45;--okbg:#e4f4ea;--warn:#995a00;--warnbg:#fff3dc;--bad:#b8322a;--badbg:#fde9e7;--blu:#2f5fb3;--blubg:#e8effb;
+ --onacc:#fff;--hd:52px;--nav:58px;
+ font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;color:var(--fg);background:var(--bg)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#18202a;--fg:#e8edf2;--mut:#98a4b1;--line:#283240;--acc:#6ea8ff;--acc2:#172a45;
+ --ok:#5cd08b;--okbg:#153222;--warn:#ffc566;--warnbg:#33280f;--bad:#ff7a70;--badbg:#3a1a18;--blu:#8db4ff;--blubg:#1a2740;--onacc:#0b1a30}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-size:16px;line-height:1.55;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:11px;padding:10px 14px;background:var(--line);font-weight:650;min-height:40px}
+button.sm,a.btn{padding:7px 11px;font-size:14px;border-radius:9px;min-height:36px}
+a.btn{display:inline-flex;align-items:center;background:var(--line);color:var(--fg);text-decoration:none;font-weight:650}
+button.pri,a.btn.pri{background:var(--acc);color:var(--onacc)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:16px}
+textarea{resize:vertical;min-height:64px}
+label.f{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px;font-weight:600}
+.muted{color:var(--mut);font-size:13px}
+header.top{flex:none;height:calc(var(--hd) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 14px 0;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;z-index:1001}
+header.top img{width:30px;height:30px;border-radius:8px}
+header.top h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;overflow:hidden;position:relative}
+.pane{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
+.pane.on{display:block}
+#p-map.on{display:flex;flex-direction:column;overflow:hidden}
+.wrap{max-width:760px;margin:0 auto;padding:4px 12px 28px}
+nav.bot{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:1001}
+nav.bot button{flex:1;background:none;border-radius:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px 6px;font-size:12px;color:var(--mut);height:var(--nav)}
+nav.bot button svg{width:24px;height:24px}
+nav.bot button.on{color:var(--acc)}
+/* 地圖 */
+.chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 10px;scrollbar-width:none;background:var(--bg)}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;white-space:nowrap;background:var(--card);border:1px solid var(--line);font-size:14px;padding:6px 11px;min-height:36px;display:flex;align-items:center;gap:6px;border-radius:20px}
+.chip i{flex:none;width:18px;height:18px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:11px;display:grid;place-items:center;font-weight:800}
+.chip:not(.on){opacity:.55}
+.chip:not(.on) i{background:var(--mut)}
+.chip.on{border-color:var(--c)}
+.chip small{color:var(--mut);font-weight:500}
+.mapbox{flex:1;position:relative}
+#map{position:absolute;inset:0;z-index:1;background:#dfe6ea}
+.fabs{position:absolute;right:10px;bottom:26px;z-index:500;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.fab{background:var(--card);border:1px solid var(--line);box-shadow:0 2px 8px #0003;border-radius:24px;padding:0 14px;height:46px;display:flex;align-items:center;gap:7px;font-size:15px}
+.fab svg{width:22px;height:22px;flex:none}
+.fab.round{width:46px;padding:0;justify-content:center}
+.fab.pri{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
+.aim{position:absolute;left:50%;top:50%;z-index:600;width:34px;height:46px;margin:-46px 0 0 -17px;pointer-events:none;display:none}
+.adding .aim{display:block}
+.addbar{position:absolute;left:10px;right:10px;top:10px;z-index:650;background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 2px 12px #0004;display:none;gap:8px;align-items:center;flex-wrap:wrap}
+.adding .addbar{display:flex}.adding .fabs{display:none}
+.addbar span{flex:1 1 180px;font-size:14px;font-weight:600}
+.panel{flex:none;background:var(--card);border-top:1px solid var(--line);padding:8px 12px 9px}
+#status{font-size:13px;color:var(--mut);line-height:1.45}
+#status b{color:var(--fg)}
+.glinks{display:flex;gap:6px;overflow-x:auto;margin-top:6px;scrollbar-width:none;align-items:center}
+.glinks::-webkit-scrollbar{display:none}
+.glinks>*{flex:none}
+.glinks span{font-size:12px;color:var(--mut);white-space:nowrap}
+.glinks a{white-space:nowrap;font-size:13px;padding:5px 10px;border-radius:16px;background:var(--acc2);color:var(--acc);text-decoration:none;font-weight:650}
+.mk{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;border:2px solid #fff;box-shadow:0 1px 4px #0006;display:grid;place-items:center;font:800 12px/1 system-ui,"Noto Sans TC",sans-serif;letter-spacing:-.5px}
+.mk.big{width:34px;height:34px;font-size:16px;border-width:3px}
+.mk.s2{font-size:10px}
+.me-dot{width:18px;height:18px;border-radius:50%;background:#2a7fff;border:3px solid #fff;box-shadow:0 0 0 6px #2a7fff33}
+.leaflet-popup-content{margin:12px 14px;font-size:14px;line-height:1.5;min-width:200px}
+.leaflet-popup-content b.pn{font-size:16px;display:block;margin-bottom:2px}
+.leaflet-popup-content .pa{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.leaflet-popup-content .pa a.btn{color:var(--fg)}
+.leaflet-popup-content .pa a.pri{color:var(--onacc)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--fg)}
+.leaflet-container a.leaflet-popup-close-button{color:var(--mut)}
+.leaflet-container{font:inherit}
+/* 卡片與清單 */
+h2{font-size:18px;margin:18px 0 8px}
+h3{font-size:16px;margin:0 0 6px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;border:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:20px;background:var(--line);color:var(--mut);font-weight:650;margin-right:4px;white-space:nowrap}
+.stars{color:#e0a100;letter-spacing:1px;white-space:nowrap}
+.pl .top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.pl .top b{font-size:17px;flex:1 1 auto}
+.pl .dist{font-size:13px;color:var(--mut);white-space:nowrap}
+.box{font-size:14px;border-radius:9px;padding:6px 9px;margin-top:6px;white-space:pre-wrap}
+.box.ok{background:var(--okbg);color:var(--ok)}.box.bad{background:var(--badbg);color:var(--bad)}.box.plain{background:var(--bg);color:var(--fg)}
+.box b{font-weight:750}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.empty{text-align:center;color:var(--mut);padding:26px 12px;line-height:1.7}
+.grp{border-radius:14px;margin:12px 0;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.grp>.gh{padding:10px 14px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.grp>.gh b{font-size:17px}
+.grp.good>.gh{background:var(--okbg);color:var(--ok)}
+.grp.part>.gh{background:var(--warnbg);color:var(--warn)}
+.grp.bad>.gh{background:var(--badbg);color:var(--bad)}
+.grp .gh span{font-size:13px;opacity:.9}
+.it{display:flex;gap:8px;padding:11px 14px;border-top:1px solid var(--line);align-items:flex-start}
+.it .bd{flex:1}
+.it .bd b{font-size:16px}
+.it .bd p{margin:3px 0 0;font-size:14px;color:var(--mut);line-height:1.55}
+.it .ia{display:flex;gap:4px;flex:none}
+.it .ia button{min-height:36px;padding:6px 9px;font-size:13px;background:var(--bg)}
+.it .ia .fav{color:var(--mut);font-size:17px;padding:4px 9px}
+.it .ia .fav.on{color:#e0a100}
+.tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:6px;background:var(--blubg);color:var(--blu);margin-left:6px;font-weight:650;vertical-align:2px;white-space:nowrap}
+.seg{display:flex;gap:6px;overflow-x:auto;padding:4px 0 2px;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{white-space:nowrap;background:var(--card);border:1px solid var(--line);border-radius:20px;font-size:14px;padding:6px 13px;min-height:36px}
+.seg button{flex:none}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+ul.tips{margin:6px 0 0;padding-left:20px}
+ul.tips li{margin:4px 0}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.res{margin-top:12px;background:var(--acc2);border-radius:12px;padding:12px 14px}
+.res .big{font-size:clamp(28px,8vw,40px);font-weight:800;color:var(--acc);line-height:1.1;white-space:nowrap}
+#ingOut{margin-top:10px;font-size:16px;line-height:1.9;white-space:pre-wrap;word-break:break-all}
+mark{border-radius:5px;padding:1px 3px;font-weight:700}
+mark.r{background:var(--badbg);color:var(--bad)}mark.a{background:var(--warnbg);color:var(--warn)}mark.b{background:var(--blubg);color:var(--blu)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;margin-top:8px}
+.plate{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:center}
+.plate svg{width:100%;height:auto}
+@media (max-width:520px){.plate{grid-template-columns:1fr}.plate svg{max-width:240px;margin:0 auto;display:block}}
+.venue h3{display:flex;gap:8px;align-items:center}
+.venue h3 i{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:13px;display:grid;place-items:center;flex:none}
+.notice{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;margin:12px 0}
+dialog{border:0;border-radius:16px;padding:0;background:var(--card);color:var(--fg);width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - 30px)}
+dialog::backdrop{background:#0007}
+dialog form{padding:16px}
+dialog h3{font-size:18px;margin:0 0 4px}
+.starin{display:flex;gap:4px}
+.starin button{flex:1;background:var(--bg);font-size:22px;color:#c9ced6;padding:4px 0;min-height:44px}
+.starin button.on{color:#e0a100}
+.dfoot{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.dfoot .sp{flex:1}
+.toast{position:fixed;left:50%;bottom:calc(var(--nav) + 18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:3000;max-width:90vw;box-shadow:0 3px 12px #0005;transition:opacity .25s}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><img src="icon.svg" alt=""><h1>控糖飲食地圖</h1><span class="muted" id="verTop"></span></header>
+<main>
+<!-- ===== 地圖 ===== -->
+<section class="pane" id="p-map">
+ <div class="chips" id="chips"></div>
+ <div class="mapbox" id="mapbox">
+  <div id="map"></div>
+  <svg class="aim" viewBox="0 0 34 46" aria-hidden="true"><path d="M17 1C8.2 1 1 8 1 16.6 1 28.3 17 45 17 45s16-16.7 16-28.4C33 8 25.8 1 17 1z" fill="#1a64c8" stroke="#fff" stroke-width="2"/><circle cx="17" cy="16.5" r="6" fill="#fff"/></svg>
+  <div class="addbar"><span>移動地圖，讓藍色圖釘對準店家位置</span><button class="sm" id="addCancel">取消</button><button class="sm pri" id="addOk">確定位置</button></div>
+  <div class="fabs">
+   <button class="fab round" id="locBtn" aria-label="我的位置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
+   <button class="fab" id="srchBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>搜尋這一區</button>
+   <button class="fab pri" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新增地點</button>
+  </div>
+ </div>
+ <div class="panel">
+  <div id="status">按「搜尋這一區」找附近的健康餐、自助餐與超商。</div>
+  <div class="glinks" id="glinks"></div>
+ </div>
+</section>
+
+<!-- ===== 我的地點 ===== -->
+<section class="pane" id="p-mine"><div class="wrap">
+ <h2>我的地點</h2>
+ <div class="row"><input type="search" id="q" placeholder="搜尋店名、推薦點法、備註…"><select id="sort" style="flex:0 1 150px"><option value="dist">依距離</option><option value="upd">最近更新</option><option value="star">控糖友善度</option></select></div>
+ <div id="mineList"></div>
+ <h2>資料備份與更新</h2>
+ <div class="card">
+  <div class="muted" style="margin-bottom:10px">你新增的地點、超商清單都存在這支手機的瀏覽器裡。換手機或清除瀏覽器資料前，請先匯出備份；也可以把備份檔傳給家人匯入。</div>
+  <div class="acts" style="margin-top:0">
+   <button class="sm" id="expBtn">匯出備份檔</button>
+   <button class="sm" id="shareBtn">分享備份檔</button>
+   <button class="sm" id="impBtn">匯入備份檔</button>
+   <button class="sm" id="txtBtn">複製文字清單（傳 LINE）</button>
+   <input type="file" id="impFile" accept=".json,application/json" hidden>
+  </div>
+ </div>
+ <div class="card">
+  <h3>App 版本 <span class="muted" id="verLbl" style="font-weight:400"></span></h3>
+  <div class="muted">有網路時每次開啟都會自動檢查新版。若畫面看起來還是舊的，按下面按鈕（不會刪掉你的地點與清單）。</div>
+  <div class="acts"><button class="sm" id="updBtn">強制更新到最新版</button><button class="sm" id="clrOsm">清除地圖搜尋快取</button></div>
+ </div>
+ <div class="muted">地圖與店家資料：© OpenStreetMap 貢獻者。店家資料由志工維護，可能不完整或已歇業，去之前可用 Google 地圖確認。</div>
+</div></section>
+
+<!-- ===== 超商怎麼挑 ===== -->
+<section class="pane" id="p-store"><div class="wrap">
+ <h2>超商怎麼挑</h2>
+ <div class="seg" id="storeSeg"></div>
+ <div id="guide"></div>
+ <div class="acts"><button class="sm pri" id="addItem">＋ 新增商品</button><button class="sm" id="resetItems">恢復預設清單</button></div>
+
+ <h2>看營養標示</h2>
+ <div class="card">
+  <ul class="tips" style="margin-top:0">
+   <li>看<b>「碳水化合物」</b>，不只看「糖」：澱粉吃下去一樣會變成血糖。</li>
+   <li>注意<b>「每一份」</b>和<b>「本包裝含幾份」</b>：整包吃完＝每份 × 份數。</li>
+   <li>成分表依含量多到少排列，糖排得越前面，加得越多。</li>
+   <li>「低糖」「微糖」「無添加蔗糖」都<b>不等於無糖</b>，可能改用果糖或濃縮果汁。</li>
+   <li>約 15 公克碳水化合物 ＝ 1 份醣。</li>
+  </ul>
+ </div>
+ <div class="card">
+  <h3>碳水計算機</h3>
+  <div class="calc">
+   <div><label class="f" for="cCarb">標示上的碳水化合物（公克）</label><input id="cCarb" type="number" inputmode="decimal" min="0" step="0.1" placeholder="例如 24.5"></div>
+   <div><label class="f" for="cUnit">這個數字是</label><select id="cUnit"><option value="serv">每一份</option><option value="100g">每 100 公克／毫升</option></select></div>
+   <div><label class="f" for="cQty" id="cQtyL">吃了幾份</label><input id="cQty" type="number" inputmode="decimal" min="0" step="0.1" value="1"></div>
+   <div><label class="f">&nbsp;</label><button class="sm" id="cAll" style="width:100%">整包吃完（填份數）</button></div>
+  </div>
+  <div class="res"><div class="muted">這次吃進的碳水化合物</div><div class="big" id="cOut">—</div><div class="muted" id="cOut2">輸入標示上的數字就會自動算</div></div>
+ </div>
+ <div class="card">
+  <h3>隱藏糖檢查</h3>
+  <div class="muted">把成分表打進來或貼上（手機相機的「擷取文字／原況文字」可以直接複製包裝上的字）。</div>
+  <textarea id="ing" rows="3" placeholder="例如：水、黃豆、蔗糖、麥芽糊精、鹽…" style="margin-top:8px"></textarea>
+  <div class="acts" style="margin-top:6px"><button class="sm" id="ingEx">放入範例</button><button class="sm" id="ingClr">清除</button></div>
+  <div id="ingSum"></div>
+  <div id="ingOut"></div>
+  <div class="legend"><span><mark class="r">糖</mark> 糖類，會升血糖</span><span><mark class="a">糊精</mark> 澱粉、糊精、寡糖，也會升血糖</span><span><mark class="b">代糖</mark> 代糖／糖醇，升糖少但仍是甜味</span></div>
+ </div>
+</div></section>
+
+<!-- ===== 外食原則 ===== -->
+<section class="pane" id="p-tips"><div class="wrap">
+ <h2>每一餐的比例</h2>
+ <div class="card plate">
+  <svg viewBox="0 0 240 240" role="img" aria-label="餐盤：蔬菜佔一半，蛋白質與全穀澱粉各佔四分之一">
+   <circle cx="120" cy="120" r="114" style="fill:var(--bg);stroke:var(--line)" stroke-width="3"/>
+   <path d="M120 20a100 100 0 0 1 0 200z" fill="#2f9a55"/>
+   <path d="M120 120V20a100 100 0 0 0-100 100z" fill="#e8742a"/>
+   <path d="M120 120H20a100 100 0 0 0 100 100z" fill="#c99a3c"/>
+   <g fill="#fff" font-weight="800" font-size="16" text-anchor="middle" font-family="system-ui,sans-serif">
+    <text x="170" y="116">蔬菜</text><text x="170" y="136" font-size="13">半盤</text>
+    <text x="80" y="82">蛋白質</text><text x="80" y="100" font-size="13">1/4</text>
+    <text x="80" y="156">全穀</text><text x="80" y="174" font-size="13">1/4</text>
+   </g>
+  </svg>
+  <div>
+   <ul class="tips" style="margin:0">
+    <li><b>蔬菜半盤</b>：越多越好，深綠色更好。</li>
+    <li><b>蛋白質 1/4</b>：約一個手掌心，魚、雞、蛋、豆腐。</li>
+    <li><b>全穀澱粉 1/4</b>：約一個拳頭，糙米、五穀飯、地瓜優先。</li>
+    <li><b>吃的順序</b>：先吃菜 → 再吃蛋白質 → 最後吃澱粉，慢慢吃。</li>
+    <li><b>飲料</b>：白開水、無糖茶、無糖豆漿。</li>
+   </ul>
+  </div>
+ </div>
+ <h2>不同店家怎麼點</h2>
+ <div id="venues"></div>
+ <div class="notice">
+  每個人的血糖反應不同，可在吃完後 2 小時量血糖，找出適合自己的店和吃法，再記到「我的地點」。<br>
+  有使用胰島素或容易造成低血糖的藥物，大幅減少澱粉前請先和醫師或糖尿病衛教師討論。<br>
+  出現低血糖（發抖、冒冷汗、心悸、頭暈）時，則要立刻吃約 15 公克的糖（例如 120–150 毫升果汁或含糖飲料），15 分鐘後再量一次。<br>
+  本 App 只是飲食參考，不能取代醫療建議。
+ </div>
+ <div class="muted" id="verFoot" style="text-align:center"></div>
+</div></section>
+</main>
+
+<nav class="bot" id="nav">
+ <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>地圖</button>
+ <button data-tab="mine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>我的地點</button>
+ <button data-tab="store"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 9h16l-1.2 11H5.2zM8 9V7a4 4 0 0 1 8 0v2"/></svg>超商怎麼挑</button>
+ <button data-tab="tips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 12H3.5"/></svg>外食原則</button>
+</nav>
+
+<dialog id="pdlg"><form method="dialog" id="pform">
+ <h3 id="pTitle">新增地點</h3>
+ <div class="muted" id="pPos"></div>
+ <label class="f" for="pName">店名 *</label><input id="pName" required maxlength="80" autocomplete="off">
+ <div class="row">
+  <div><label class="f" for="pCat">類型</label><select id="pCat"></select></div>
+  <div><label class="f">控糖友善度</label><div class="starin" id="pStars"></div></div>
+ </div>
+ <label class="f" for="pOrder">推薦點法（點什麼、怎麼點）</label><textarea id="pOrder" rows="2" placeholder="例如：舒肥雞胸＋糙米半碗＋醬另放"></textarea>
+ <label class="f" for="pAvoid">要避開的</label><textarea id="pAvoid" rows="2" placeholder="例如：照燒醬很甜、湯有勾芡"></textarea>
+ <div class="row">
+  <div><label class="f" for="pPrice">價位</label><input id="pPrice" maxlength="40" placeholder="例如 120–160 元"></div>
+  <div><label class="f" for="pHours">營業時間</label><input id="pHours" maxlength="80" placeholder="例如 11:00–20:00，週日休"></div>
+ </div>
+ <label class="f" for="pAddr">地址</label><input id="pAddr" maxlength="120">
+ <label class="f" for="pNote">備註（血糖紀錄、口味…）</label><textarea id="pNote" rows="2" placeholder="例如：吃完 2 小時血糖 138"></textarea>
+ <div class="dfoot"><button type="button" class="sm" id="pDel" style="color:var(--bad)">刪除</button><button type="button" class="sm" id="pMove">重新選位置</button><span class="sp"></span><button type="button" class="sm" id="pCancel">取消</button><button type="submit" class="sm pri">儲存</button></div>
+</form></dialog>
+
+<dialog id="idlg"><form method="dialog" id="iform">
+ <h3 id="iTitle">新增商品</h3>
+ <label class="f" for="iName">商品名稱 *</label><input id="iName" required maxlength="60" placeholder="例如：舒肥雞胸 黑胡椒">
+ <div class="row">
+  <div><label class="f" for="iGrp">分類</label><select id="iGrp"><option value="good">首選</option><option value="part">算份量</option><option value="bad">盡量避開</option></select></div>
+  <div><label class="f" for="iStore">哪一家有賣</label><select id="iStore"></select></div>
+ </div>
+ <label class="f" for="iCarb">每份碳水化合物（公克，可不填）</label><input id="iCarb" type="number" inputmode="decimal" min="0" step="0.1">
+ <label class="f" for="iNote">說明</label><textarea id="iNote" rows="3"></textarea>
+ <div class="dfoot"><button type="button" class="sm" id="iDel" style="color:var(--bad)">刪除</button><span class="sp"></span><button type="button" class="sm" id="iCancel">取消</button><button type="submit" class="sm pri">儲存</button></div>
+</form></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+{
+const APPV='2026.12.07-1'; // App 版本（每次更新都改，用來確認手機上是不是新版）
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('手機儲存空間不足，資料可能沒存到')}}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const fmtD=m=>m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m';
+const fmtT=t=>new Intl.DateTimeFormat('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t));
+const fmtDay=t=>new Intl.DateTimeFormat('zh-TW',{year:'numeric',month:'numeric',day:'numeric'}).format(new Date(t));
+function dist(a,b,c,d){const R=6371e3,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.hypot(x,y)*R}
+let toastT;function toast(m){let t=$('.toast');if(!t){t=document.createElement('div');t.className='toast';document.body.appendChild(t)}t.textContent=m;t.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>t.style.opacity=0,2600)}
+
+/* ---------- 類型 ---------- */
+const CATS={
+ health:{n:'健康餐／輕食',s:'健',c:'#1f8a4c'},
+ buffet:{n:'自助餐',s:'自',c:'#d9731a'},
+ conv:{n:'超商',s:'超',c:'#6a4bc4'},
+ market:{n:'超市',s:'市',c:'#0e8584'},
+ other:{n:'其他餐廳',s:'餐',c:'#6b7785'},
+ mine:{n:'我的地點',s:'★',c:'#1a64c8'}};
+const LAYERS=['mine','health','buffet','conv','market'];
+const STORES=['7-11','全家','萊爾富','OK','全聯','其他'];
+const navUrl=(lat,lng)=>`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+
+/* ---------- 資料 ---------- */
+let places=LS.get('food-places',[]);
+let osm=LS.get('food-osm',[]);
+let lastSearch=LS.get('food-lastsearch',0);
+let layerOn=Object.assign({mine:1,health:1,buffet:1,conv:1,market:0},LS.get('food-layers',{}));
+let me=null;
+const savePlaces=()=>LS.set('food-places',places);
+
+/* ---------- 超商挑選預設清單（App 更新時會自動補上新項目） ---------- */
+const DEF_ITEMS=[
+ {id:'d01',g:'good',n:'茶葉蛋／水煮蛋',t:'好的蛋白質，幾乎不含醣。早餐、點心都適合，一天 1–2 顆。'},
+ {id:'d02',g:'good',n:'舒肥雞胸肉',t:'選原味、黑胡椒、香草口味；照燒、蜜汁、BBQ 口味醬汁含糖，看標示碳水越低越好。'},
+ {id:'d03',g:'good',n:'無糖豆漿',t:'認明包裝寫「無糖」。「低糖」「微糖」仍有加糖。'},
+ {id:'d04',g:'good',n:'生菜沙拉／溫野菜',t:'醬料選油醋或和風，只倒一半；千島、凱薩、胡麻醬較甜或油多。沙拉裡的玉米、地瓜、通心粉算澱粉。'},
+ {id:'d05',g:'good',n:'無糖茶、黑咖啡、氣泡水',t:'綠茶、烏龍、麥茶、無糖紅茶、美式咖啡、無糖氣泡水。不加糖包和奶精。'},
+ {id:'d06',g:'good',n:'無調味堅果',t:'一天一小把（約一湯匙）。避開蜂蜜、糖衣、炭燒等調味口味。'},
+ {id:'d07',g:'good',n:'豆腐、毛豆',t:'植物性蛋白質，纖維多。毛豆含少量醣，一盒當點心可以。'},
+ {id:'d08',g:'good',n:'關東煮：蔬菜類＋蛋、豆腐',t:'白蘿蔔、高麗菜捲、香菇、杏鮑菇、蒟蒻、海帶、雞蛋、豆腐。湯少喝，不加甜辣醬。'},
+ {id:'d09',g:'good',n:'無糖優格（原味）',t:'選標示「無加糖」的原味或希臘優格；水果口味多半有加糖。'},
+ {id:'d10',g:'part',n:'地瓜（烤／蒸）',t:'原型澱粉、纖維多，但仍是醣類。約 55 公克算 1 份醣，超商一條常有 3–4 份，建議吃半條，用來取代飯，不是另外加。'},
+ {id:'d11',g:'part',n:'御飯糰',t:'以白米為主，一個約 2–3 份醣（看包裝碳水）。選鮭魚、雞肉等鹹口味，避開肉鬆；配茶葉蛋、無糖豆漿，不要一次兩個。'},
+ {id:'d12',g:'part',n:'三明治、吐司',t:'吐司多半含糖，美乃滋熱量高。選蛋、雞肉、生菜多的，看碳水標示。'},
+ {id:'d13',g:'part',n:'新鮮水果',t:'一次一份（切塊約一碗）。芭樂、小番茄較適合；香蕉約半根算一份。不要喝果汁代替。'},
+ {id:'d14',g:'part',n:'鮮奶、保久乳（無調味）',t:'含乳糖，一杯 240 毫升約 1 份醣。選低脂無調味，避開調味乳。'},
+ {id:'d15',g:'part',n:'便當、微波餐',t:'挑蔬菜多、清蒸或烤的；飯吃一半。避開勾芡、糖醋、照燒、炸物。'},
+ {id:'d16',g:'part',n:'玉米（玉米棒、關東煮玉米）',t:'玉米是澱粉，不是蔬菜，要算在主食裡。'},
+ {id:'d17',g:'part',n:'燕麥片、燕麥飲',t:'選無加糖的純燕麥片；燕麥飲常有加糖或糊精，看成分表。'},
+ {id:'d18',g:'bad',n:'含糖飲料',t:'奶茶、果汁（包含 100% 果汁）、運動飲料、乳酸飲料、調味乳、含糖豆漿、加糖咖啡。'},
+ {id:'d19',g:'bad',n:'甜麵包、蛋糕、餅乾、甜點',t:'精緻澱粉加糖，血糖上升快。布丁、果凍、冰淇淋也是。'},
+ {id:'d20',g:'bad',n:'加工肉品',t:'熱狗、香腸、培根、火腿、肉鬆、肉乾、肉脯：常加糖，鈉也高。'},
+ {id:'d21',g:'bad',n:'關東煮丸類、魚漿製品',t:'貢丸、魚丸、甜不辣、黑輪、竹輪、米血：魚漿加了澱粉與糖。'},
+ {id:'d22',g:'bad',n:'甜醬料',t:'照燒、蜜汁、糖醋、紅燒、BBQ、千島醬、胡麻醬、甜辣醬、番茄醬。能另外放就另外放。'},
+ {id:'d23',g:'bad',n:'勾芡、羹湯、炸物',t:'勾芡用的是澱粉，炸物的麵衣也是澱粉，又吸油。'},
+ {id:'d24',g:'bad',n:'調味優格、優酪乳、穀物脆片',t:'看起來健康，但常加不少糖。'},
+ {id:'d25',g:'bad',n:'寫「低糖」「微糖」的飲料',t:'不等於無糖，可能改用果糖、濃縮果汁。以成分表和碳水標示為準。'}];
+let items=LS.get('food-items',null);
+(()=>{const del=new Set(LS.get('food-items-del',[])),byId=new Map(DEF_ITEMS.map(d=>[d.id,d]));
+ if(!items)items=DEF_ITEMS.map(d=>({...d,s:'',carb:'',fav:false}));
+ else{const have=new Set(items.map(x=>x.id));
+  for(const x of items){const d=byId.get(x.id);if(d&&!x.ed)Object.assign(x,{g:d.g,n:d.n,t:d.t})} // 沒改過的預設項目跟著 App 更新
+  for(const d of DEF_ITEMS)if(!have.has(d.id)&&!del.has(d.id))items.push({...d,s:'',carb:'',fav:false})}
+ LS.set('food-items',items)})();
+const saveItems=()=>LS.set('food-items',items);
+
+/* ---------- 分頁 ---------- */
+const TABS=['map','mine','store','tips'];
+let tab='map';
+function showTab(t,push){if(!TABS.includes(t))t='map';tab=t;
+ $$('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));
+ $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+ if(t==='map'&&map)setTimeout(()=>map.invalidateSize(),30);
+ if(t==='mine')renderMine();
+ if(push&&location.hash!=='#'+t)history.replaceState(null,'','#'+t);
+ LS.set('food-tab',t)}
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.tab,true)};
+window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
+
+/* ---------- 地圖 ---------- */
+let map=null;const groups={};
+function mk(ch,color,big){const s2=ch.length>1?' s2':'';const z=big?34:26;
+ return L.divIcon({className:'',html:`<div class="mk${big?' big':''}${s2}" style="--c:${color}">${esc(ch)}</div>`,iconSize:[z,z],iconAnchor:[z/2,z/2],popupAnchor:[0,-z/2+2]})}
+function initMap(){
+ if(typeof L==='undefined'){$('#status').textContent='地圖元件載入失敗，請檢查網路後重新開啟。';return}
+ const v=LS.get('food-view',{c:[24.9677,121.5418],z:15});
+ map=L.map('map',{zoomControl:false}).setView(v.c,v.z);
+ L.control.zoom({position:'topleft'}).addTo(map);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ for(const k of LAYERS){groups[k]=L.layerGroup();if(layerOn[k])groups[k].addTo(map)}
+ map.on('moveend',()=>{const c=map.getCenter();LS.set('food-view',{c:[+c.lat.toFixed(5),+c.lng.toFixed(5)],z:map.getZoom()});updLinks();renderChips();if(!busy)status()});
+ map.on('click',e=>{if(adding)map.panTo(e.latlng)});
+ drawOsm();drawMine();updLinks();renderChips();status();
+}
+function renderChips(){
+ const b=map&&map.getBounds(),inb=(la,lo)=>!b||b.contains([la,lo]);const n={};
+ for(const x of osm)if(inb(x.lat,x.lon))n[x.c]=(n[x.c]||0)+1;
+ n.mine=places.filter(p=>inb(p.lat,p.lng)).length;
+ $('#chips').innerHTML=LAYERS.map(k=>`<button class="chip${layerOn[k]?' on':''}" data-l="${k}" style="--c:${CATS[k].c}" aria-pressed="${!!layerOn[k]}"><i>${CATS[k].s}</i>${CATS[k].n}<small>${n[k]||0}</small></button>`).join('');
+}
+$('#chips').onclick=e=>{const b=e.target.closest('[data-l]');if(!b||!map)return;const k=b.dataset.l;layerOn[k]=layerOn[k]?0:1;LS.set('food-layers',layerOn);
+ layerOn[k]?groups[k].addTo(map):groups[k].remove();renderChips()};
+
+const brandOf=(t,c)=>{const s=[t.brand,t.name,t['brand:zh'],t.operator].filter(Boolean).join(' ');
+ if(c==='conv'){if(/7-?eleven|7-11|統一超商|セブン/i.test(s))return '7-11';if(/全家|family ?mart/i.test(s))return '全家';if(/萊爾富|hi-?life/i.test(s))return '萊爾富';if(/\bOK\b|OK超商|OKmart/i.test(s))return 'OK';return ''}
+ if(c==='market'){if(/全聯|px ?mart/i.test(s))return '全聯';if(/家樂福|carrefour/i.test(s))return '家樂福';if(/美廉社|simple ?mart/i.test(s))return '美廉社';return ''}
+ return ''};
+const brandCh={'7-11':'7','全家':'全','萊爾富':'萊','OK':'OK','全聯':'聯','家樂福':'家','美廉社':'美'};
+function classify(t){
+ if(t.shop==='convenience')return 'conv';
+ if(t.shop==='supermarket'||t.shop==='greengrocer')return 'market';
+ const nm=[t.name,t['name:zh'],t['name:en']].filter(Boolean).join(' ');
+ if(/自助餐|buffet/i.test(nm)||/buffet/i.test(t.cuisine||''))return 'buffet';
+ return 'health'}
+const addrOf=t=>{if(t['addr:full'])return t['addr:full'];let h=t['addr:housenumber']||'';if(/^[\d\-之]+$/.test(h))h+='號';
+ return [t['addr:city'],t['addr:district'],t['addr:street'],h].filter(Boolean).join('')};
+const hoursZh=h=>!h?'':h==='24/7'?'24 小時':h.replace(/\bMo\b/g,'一').replace(/\bTu\b/g,'二').replace(/\bWe\b/g,'三').replace(/\bTh\b/g,'四').replace(/\bFr\b/g,'五').replace(/\bSa\b/g,'六').replace(/\bSu\b/g,'日').replace(/\bPH\b/g,'國定假日').replace(/\boff\b/g,'休息').replace(/;\s*/g,'；');
+
+function popOsm(x){const c=CATS[x.c],nm=x.n||(x.b?x.b:c.n+'（未命名）');
+ return `<b class="pn">${esc(nm)}</b><span class="badge" style="background:${c.c};color:#fff">${esc(x.b||c.n)}</span>`+
+ (x.a?`<div>${esc(x.a)}</div>`:'')+(x.h?`<div class="muted">營業：${esc(hoursZh(x.h))}</div>`:'')+(x.p?`<div class="muted">電話：${esc(x.p)}</div>`:'')+
+ (x.c==='buffet'?`<div class="box ok">夾 3 樣以上青菜＋1 樣蛋白質，飯半碗；避開勾芡、糖醋、炸物。</div>`:'')+
+ (x.c==='health'?`<div class="box ok">主食選糙米／地瓜或減半，醬汁另放，避開照燒、蜜汁口味。</div>`:'')+
+ `<div class="pa"><a class="btn pri" href="${navUrl(x.lat,x.lon)}" target="_blank" rel="noopener">導航</a><button class="sm" data-act="addosm" data-id="${esc(x.id)}">加入我的地點</button>`+
+ (x.c==='conv'||x.c==='market'?`<button class="sm" data-act="guide" data-b="${esc(STORES.includes(x.b)?x.b:'all')}">這家怎麼挑</button>`:'')+`</div>`}
+function popMine(p){const c=CATS[p.cat]||CATS.other;
+ return `<b class="pn">${esc(p.name)}</b><span class="badge">${esc(c.n)}</span>${p.stars?`<span class="stars">${'★'.repeat(p.stars)}</span>`:''}`+
+ (p.order?`<div class="box ok"><b>推薦：</b>${esc(p.order)}</div>`:'')+(p.avoid?`<div class="box bad"><b>避開：</b>${esc(p.avoid)}</div>`:'')+
+ (p.note?`<div class="box plain">${esc(p.note)}</div>`:'')+(p.hours?`<div class="muted">營業：${esc(p.hours)}</div>`:'')+(p.price?`<div class="muted">價位：${esc(p.price)}</div>`:'')+
+ `<div class="pa"><a class="btn pri" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener">導航</a><button class="sm" data-act="edit" data-id="${esc(p.id)}">編輯</button></div>`}
+function drawOsm(){if(!map)return;for(const k of ['health','buffet','conv','market'])groups[k].clearLayers();
+ const mine=new Set(places.map(p=>p.osm).filter(Boolean));
+ for(const x of osm){if(mine.has(x.id)||!groups[x.c])continue;const c=CATS[x.c];
+  L.marker([x.lat,x.lon],{icon:mk(brandCh[x.b]||c.s,c.c),title:x.n||c.n}).bindPopup(()=>popOsm(x)).addTo(groups[x.c])}}
+const mineMk={};
+function drawMine(){if(!map)return;groups.mine.clearLayers();for(const k in mineMk)delete mineMk[k];
+ for(const p of places){mineMk[p.id]=L.marker([p.lat,p.lng],{icon:mk('★',CATS.mine.c,true),title:p.name,zIndexOffset:500}).bindPopup(()=>popMine(p)).addTo(groups.mine)}}
+
+/* ---------- 搜尋（OpenStreetMap Overpass） ---------- */
+let busy=false;
+function status(msg){const el=$('#status');if(msg){el.textContent=msg;return}
+ if(!map)return;const b=map.getBounds(),n={};for(const x of osm)if(b.contains([x.lat,x.lon]))n[x.c]=(n[x.c]||0)+1;
+ const tot=Object.values(n).reduce((a,b)=>a+b,0);
+ if(!osm.length&&!places.length){el.innerHTML='按「搜尋這一區」找附近的健康餐、自助餐與超商。資料來自 OpenStreetMap，<b>小店可能沒收錄</b>：可用下方 Google 地圖找，再按「新增地點」記下來。';return}
+ el.innerHTML=tot?`這一區：<b>健康餐 ${n.health||0}</b>・<b>自助餐 ${n.buffet||0}</b>・<b>超商 ${n.conv||0}</b>・超市 ${n.market||0}`+(lastSearch?`<span>（${esc(fmtT(lastSearch))} 搜尋）</span>`:''):'這一區還沒有資料，按「搜尋這一區」。'}
+async function overpass(q,rounds=2){let last='';
+ for(let round=0;round<rounds;round++)for(let m=0;m<OVERPASS.length;m++){
+  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
+   const r=await fetch(OVERPASS[m],{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ctl.signal});clearTimeout(tm);
+   if(r.ok){const j=await r.json();if(!/runtime error/i.test(j.remark||''))return j;last='查詢逾時'}else last='HTTP '+r.status}
+  catch(e){last='連線失敗或被限流'}
+  if(round===rounds-1&&m===OVERPASS.length-1)break;
+  const w=3+round*8;status(`OpenStreetMap 伺服器忙碌（${last}），${w} 秒後換一台重試…`);await sleep(w*1000)}
+ throw new Error('OpenStreetMap 暫時忙碌（'+last+'），請稍後再按一次「搜尋這一區」')}
+async function searchArea(){
+ if(!map||busy)return;
+ if(map.getZoom()<14){status('範圍太大了，請先把地圖放大（拉近）再搜尋。');toast('請先放大地圖');return}
+ const b=map.getBounds().pad(.08),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(v=>v.toFixed(5)).join(',');
+ const kw='健康|餐盒|舒肥|沙拉|輕食|水煮|低GI|低醣|減醣|生酮|原型|自助餐|蛋白|健身|糙米|波奇|salad|poke|healthy|fitness|keto';
+ const q=`[out:json][timeout:25];(
+nwr["shop"="convenience"](${bb});
+nwr["shop"~"^(supermarket|greengrocer|health_food)$"](${bb});
+nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"~"${kw}",i](${bb});
+nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"salad|healthy|poke|buffet|diet",i](${bb});
+);out center tags;`;
+ busy=true;$('#srchBtn').disabled=true;status('搜尋這一區的健康餐、自助餐、超商…');
+ try{const j=await overpass(q);ingest(j.elements||[]);lastSearch=Date.now();LS.set('food-lastsearch',lastSearch);busy=false;status();renderChips();
+  if(!(j.elements||[]).length)toast('這一區沒找到資料，可用下方 Google 地圖找')}
+ catch(e){busy=false;status(e.message)}
+ finally{busy=false;$('#srchBtn').disabled=false}}
+function ingest(els){const now=Date.now(),m=new Map(osm.map(x=>[x.id,x]));
+ for(const e of els){const t=e.tags||{},lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null||lon==null)continue;
+  const c=classify(t);if(t.shop==='health_food'&&!t.name)continue;
+  m.set(e.type[0]+e.id,{id:e.type[0]+e.id,lat:+lat.toFixed(6),lon:+lon.toFixed(6),c,b:brandOf(t,c),n:t.name||t['name:zh']||'',a:addrOf(t),h:t.opening_hours||'',p:t.phone||t['contact:phone']||'',ts:now})}
+ osm=[...m.values()];if(osm.length>4000)osm=osm.sort((a,b)=>b.ts-a.ts).slice(0,4000);
+ LS.set('food-osm',osm);drawOsm()}
+$('#srchBtn').onclick=searchArea;
+
+/* ---------- 定位 ---------- */
+let meMk=null;
+function locate(auto){if(!navigator.geolocation){status('這支手機不支援定位');return}
+ status('取得目前位置中…');
+ navigator.geolocation.getCurrentPosition(p=>{me={lat:p.coords.latitude,lng:p.coords.longitude};
+  if(!map)return;if(meMk)meMk.remove();
+  meMk=L.marker([me.lat,me.lng],{icon:L.divIcon({className:'',html:'<div class="me-dot"></div>',iconSize:[18,18],iconAnchor:[9,9]}),interactive:false,zIndexOffset:900}).addTo(map);
+  map.setView([me.lat,me.lng],Math.max(map.getZoom(),16));
+  setTimeout(()=>{const b=map.getBounds();if(!osm.some(x=>b.contains([x.lat,x.lon])))searchArea();else status()},400);
+  if(tab==='mine')renderMine()},
+ e=>{status(e.code===1?'沒有定位權限：請到手機設定允許瀏覽器使用位置，或直接拖曳地圖。':'暫時抓不到位置，請稍後再試，或直接拖曳地圖。')},
+ {enableHighAccuracy:true,timeout:12000,maximumAge:60000})}
+$('#locBtn').onclick=()=>locate();
+
+/* ---------- Google 地圖補充搜尋 ---------- */
+const GQ=['健康餐盒','舒肥餐','沙拉','自助餐','低GI','滷味'];
+function updLinks(){const c=map?map.getCenter():{lat:24.9677,lng:121.5418},z=map?Math.max(14,map.getZoom()):15;
+ $('#glinks').innerHTML='<span>Google 地圖找附近：</span>'+GQ.map(q=>`<a href="https://www.google.com/maps/search/${encodeURIComponent(q)}/@${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}z" target="_blank" rel="noopener">${esc(q)}</a>`).join('')}
+
+/* ---------- 新增／編輯地點 ---------- */
+let adding=false,editing=null,pending=null;
+function startAdd(pre){adding=true;pending=pre||null;$('#mapbox').classList.add('adding');map&&map.closePopup();showTab('map',true)}
+function endAdd(){adding=false;$('#mapbox').classList.remove('adding')}
+$('#addBtn').onclick=()=>{if(!map)return;editing=null;startAdd(null)};
+$('#addCancel').onclick=()=>{endAdd();if(editing)openPlace(editing)};
+$('#addOk').onclick=()=>{const c=map.getCenter();endAdd();
+ if(editing){editing.lat=+c.lat.toFixed(6);editing.lng=+c.lng.toFixed(6);openPlace(editing)}
+ else openPlace(Object.assign({lat:+c.lat.toFixed(6),lng:+c.lng.toFixed(6)},pending||{}))};
+$('#pCat').innerHTML=['health','buffet','conv','market','other'].map(k=>`<option value="${k}">${CATS[k].n}</option>`).join('');
+let pStar=0;
+function drawStars(){$('#pStars').innerHTML=[1,2,3,4,5].map(i=>`<button type="button" data-s="${i}" class="${i<=pStar?'on':''}" aria-label="${i} 顆星">★</button>`).join('')}
+$('#pStars').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const s=+b.dataset.s;pStar=pStar===s?0:s;drawStars()};
+function openPlace(p){editing=Object.assign({},p);const isNew=!places.some(x=>x.id===p.id);
+ $('#pTitle').textContent=isNew?'新增地點':'編輯地點';$('#pDel').style.display=isNew?'none':'';
+ $('#pPos').textContent=`位置：${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}`+(p.updated?`・最後更新 ${fmtDay(p.updated)}`:'');
+ $('#pName').value=p.name||'';$('#pCat').value=p.cat||'health';$('#pOrder').value=p.order||'';$('#pAvoid').value=p.avoid||'';
+ $('#pPrice').value=p.price||'';$('#pHours').value=p.hours||'';$('#pAddr').value=p.addr||'';$('#pNote').value=p.note||'';
+ pStar=p.stars||0;drawStars();$('#pdlg').showModal()}
+$('#pform').onsubmit=e=>{e.preventDefault();const name=$('#pName').value.trim();if(!name){$('#pName').focus();return}
+ const p=editing||{};const old=places.find(x=>x.id===p.id);
+ const rec=Object.assign(old||{id:uid(),created:Date.now()},{name,cat:$('#pCat').value,stars:pStar,order:$('#pOrder').value.trim(),avoid:$('#pAvoid').value.trim(),
+  price:$('#pPrice').value.trim(),hours:$('#pHours').value.trim(),addr:$('#pAddr').value.trim(),note:$('#pNote').value.trim(),lat:+p.lat,lng:+p.lng,osm:p.osm||'',updated:Date.now()});
+ if(!old)places.unshift(rec);savePlaces();editing=null;$('#pdlg').close();drawMine();drawOsm();renderChips();renderMine();toast('已儲存「'+name+'」');
+ if(!layerOn.mine){layerOn.mine=1;LS.set('food-layers',layerOn);groups.mine.addTo(map);renderChips()}};
+$('#pCancel').onclick=()=>{editing=null;$('#pdlg').close()};
+$('#pMove').onclick=()=>{const p=editing;$('#pdlg').close();Object.assign(p,{name:$('#pName').value,cat:$('#pCat').value,stars:pStar,order:$('#pOrder').value,avoid:$('#pAvoid').value,price:$('#pPrice').value,hours:$('#pHours').value,addr:$('#pAddr').value,note:$('#pNote').value});
+ editing=p;startAdd(null);map.setView([p.lat,p.lng],Math.max(map.getZoom(),17))};
+$('#pDel').onclick=()=>{const p=editing;if(!p||!confirm('確定刪除「'+(p.name||'')+'」？'))return;places=places.filter(x=>x.id!==p.id);savePlaces();editing=null;$('#pdlg').close();drawMine();drawOsm();renderChips();renderMine();toast('已刪除')};
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
+ if(a==='addosm'){const x=osm.find(o=>o.id===id);if(!x)return;map.closePopup();
+  openPlace({lat:x.lat,lng:x.lon,name:x.n||x.b||'',cat:x.c,addr:x.a,hours:hoursZh(x.h),osm:x.id})}
+ else if(a==='edit'){const p=places.find(o=>o.id===id);if(p){map&&map.closePopup();openPlace(p)}}
+ else if(a==='guide'){storeSel=b.dataset.b||'all';renderGuide();showTab('store',true)}
+ else if(a==='show'){const p=places.find(o=>o.id===id);if(!p||!map)return;showTab('map',true);
+  if(!layerOn.mine){layerOn.mine=1;LS.set('food-layers',layerOn);groups.mine.addTo(map);renderChips()}
+  setTimeout(()=>{map.setView([p.lat,p.lng],17);mineMk[p.id]&&mineMk[p.id].openPopup()},80)}});
+
+/* ---------- 我的地點清單 ---------- */
+function renderMine(){const q=$('#q').value.trim().toLowerCase(),sort=$('#sort').value;
+ const ref=me||(map?map.getCenter():null);
+ let arr=places.filter(p=>!q||[p.name,p.order,p.avoid,p.note,p.addr,CATS[p.cat]?.n].join(' ').toLowerCase().includes(q))
+  .map(p=>({p,d:ref?dist(ref.lat,ref.lng,p.lat,p.lng):0}));
+ if(sort==='dist')arr.sort((a,b)=>a.d-b.d);else if(sort==='upd')arr.sort((a,b)=>(b.p.updated||0)-(a.p.updated||0));else arr.sort((a,b)=>(b.p.stars||0)-(a.p.stars||0)||a.d-b.d);
+ $('#mineList').innerHTML=!places.length?`<div class="empty">還沒有自己的地點。<br>到「地圖」按「新增地點」，或點地圖上的店家再按「加入我的地點」，<br>記下推薦點法、要避開的、吃完的血糖。</div>`:
+  !arr.length?'<div class="empty">找不到符合的地點</div>':
+  arr.map(({p,d})=>{const c=CATS[p.cat]||CATS.other;return `<div class="card pl"><div class="top"><b>${esc(p.name)}</b>${ref?`<span class="dist">${me?'距離':'距地圖中心'} ${fmtD(d)}</span>`:''}</div>
+  <div><span class="badge" style="background:${c.c};color:#fff">${esc(c.n)}</span>${p.stars?`<span class="stars">${'★'.repeat(p.stars)}${'☆'.repeat(5-p.stars)}</span>`:''}</div>
+  ${p.order?`<div class="box ok"><b>推薦：</b>${esc(p.order)}</div>`:''}${p.avoid?`<div class="box bad"><b>避開：</b>${esc(p.avoid)}</div>`:''}${p.note?`<div class="box plain">${esc(p.note)}</div>`:''}
+  <div class="muted" style="margin-top:6px">${[p.addr,p.hours&&'營業 '+p.hours,p.price&&'價位 '+p.price].filter(Boolean).map(esc).join('・')}${p.updated?`${p.addr||p.hours||p.price?'・':''}更新於 ${esc(fmtDay(p.updated))}`:''}</div>
+  <div class="acts"><button class="sm" data-act="show" data-id="${esc(p.id)}">在地圖上看</button><a class="btn" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener">導航</a><button class="sm" data-act="edit" data-id="${esc(p.id)}">編輯</button></div></div>`}).join('')}
+$('#q').oninput=renderMine;$('#sort').onchange=renderMine;
+
+/* ---------- 備份 ---------- */
+const backup=()=>({app:'food-map',v:1,exported:new Date().toISOString(),places,items});
+const fname=()=>{const d=new Date();return `food-map-backup-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`};
+$('#expBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(backup(),null,1)],{type:'application/json'}));a.download=fname();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('#shareBtn').onclick=async()=>{const f=new File([JSON.stringify(backup())],fname(),{type:'application/json'});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'控糖飲食地圖備份'})}catch{}}else{toast('這支手機不支援直接分享，改用「匯出備份檔」');$('#expBtn').click()}};
+$('#impBtn').onclick=()=>$('#impFile').click();
+$('#impFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const j=JSON.parse(await f.text());if(j.app!=='food-map'||!Array.isArray(j.places))throw 0;
+  let add=0,upd=0;const m=new Map(places.map(p=>[p.id,p]));
+  for(const p of j.places){if(!p||!p.id||!p.name||!isFinite(p.lat)||!isFinite(p.lng))continue;const o=m.get(p.id);
+   if(!o){m.set(p.id,p);add++}else if((p.updated||0)>(o.updated||0)){m.set(p.id,p);upd++}}
+  places=[...m.values()];savePlaces();
+  if(Array.isArray(j.items)){const im=new Map(items.map(x=>[x.id,x]));for(const x of j.items)if(x&&x.id&&x.n&&!im.has(x.id)){im.set(x.id,x)}items=[...im.values()];saveItems();renderGuide()}
+  drawMine();drawOsm();renderChips();renderMine();alert(`匯入完成：新增 ${add} 個、更新 ${upd} 個地點`)}
+ catch{alert('這不是控糖飲食地圖的備份檔')}};
+$('#txtBtn').onclick=async()=>{if(!places.length){toast('還沒有地點');return}
+ const t='【控糖飲食地圖・我的地點】\n\n'+places.map(p=>[`■ ${p.name}${p.stars?' '+'★'.repeat(p.stars):''}（${CATS[p.cat]?.n||''}）`,p.addr,p.order&&'推薦：'+p.order,p.avoid&&'避開：'+p.avoid,p.note&&'備註：'+p.note,`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`].filter(Boolean).join('\n')).join('\n\n');
+ try{await navigator.clipboard.writeText(t);toast('已複製，可以貼到 LINE')}catch{prompt('複製下面的文字：',t)}};
+$('#clrOsm').onclick=()=>{if(!confirm('清除地圖上搜尋到的店家（不會刪掉「我的地點」）？'))return;osm=[];LS.set('food-osm',osm);drawOsm();renderChips();status();toast('已清除')};
+
+/* ---------- 超商挑選清單 ---------- */
+let storeSel='all';
+$('#storeSeg').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;storeSel=b.dataset.s;renderGuide()};
+const GRP=[['good','首選','優先拿：蛋白質、蔬菜、無糖飲品'],['part','算份量','可以吃，但含醣要算份量'],['bad','盡量避開','含糖多或加工多']];
+function renderGuide(){
+ $('#storeSeg').innerHTML=['all',...STORES].map(s=>`<button data-s="${esc(s)}" class="${s===storeSel?'on':''}">${s==='all'?'全部':esc(s)}</button>`).join('');
+ const list=items.filter(x=>storeSel==='all'||!x.s||x.s===storeSel);
+ $('#guide').innerHTML=GRP.map(([g,h,sub])=>{const arr=list.filter(x=>x.g===g).sort((a,b)=>(b.fav|0)-(a.fav|0));
+  return `<div class="grp ${g}"><div class="gh"><b>${h}</b><span>${sub}</span></div>`+(arr.length?arr.map(x=>`<div class="it"><div class="bd"><b>${esc(x.n)}</b>${x.s?`<span class="tag">${esc(x.s)}</span>`:''}${x.carb!==''&&x.carb!=null?`<span class="tag">碳水 ${esc(x.carb)} g</span>`:''}${x.t?`<p>${esc(x.t)}</p>`:''}</div>
+  <div class="ia"><button class="fav${x.fav?' on':''}" data-fav="${esc(x.id)}" aria-label="常買" aria-pressed="${!!x.fav}">★</button><button data-ied="${esc(x.id)}">編輯</button></div></div>`).join(''):'<div class="it muted">（沒有項目）</div>')+'</div>'}).join('')+
+  (storeSel!=='all'?`<div class="muted">顯示「${esc(storeSel)}」專屬商品和各家都有的通用項目。按「＋ 新增商品」可以記下這家特定的商品名稱。</div>`:'<div class="muted">★ 標為常買會排在最上面。商品口味常更換，買之前看一下包裝上的碳水化合物和成分表。</div>')}
+$('#guide').onclick=e=>{const f=e.target.closest('[data-fav]'),ed=e.target.closest('[data-ied]');
+ if(f){const x=items.find(i=>i.id===f.dataset.fav);if(x){x.fav=!x.fav;saveItems();renderGuide()}}
+ if(ed)openItem(items.find(i=>i.id===ed.dataset.ied))};
+$('#iStore').innerHTML='<option value="">各家都有</option>'+STORES.map(s=>`<option>${esc(s)}</option>`).join('');
+let iEdit=null;
+function openItem(x){iEdit=x||null;$('#iTitle').textContent=x?'編輯商品':'新增商品';$('#iDel').style.display=x?'':'none';
+ $('#iName').value=x?.n||'';$('#iGrp').value=x?.g||'good';$('#iStore').value=x?.s||(storeSel==='all'?'':storeSel);$('#iCarb').value=x?.carb??'';$('#iNote').value=x?.t||'';$('#idlg').showModal()}
+$('#addItem').onclick=()=>openItem(null);
+$('#iCancel').onclick=()=>$('#idlg').close();
+$('#iform').onsubmit=e=>{e.preventDefault();const n=$('#iName').value.trim();if(!n)return;const cv=$('#iCarb').value;
+ const v={n,g:$('#iGrp').value,s:$('#iStore').value,carb:cv===''?'':+cv,t:$('#iNote').value.trim(),ed:true};
+ if(iEdit)Object.assign(iEdit,v);else items.push(Object.assign({id:'u'+uid(),fav:false},v));saveItems();$('#idlg').close();renderGuide()};
+$('#iDel').onclick=()=>{if(!iEdit||!confirm('刪除「'+iEdit.n+'」？'))return;items=items.filter(x=>x!==iEdit);
+ if(/^d\d+$/.test(iEdit.id)){const d=LS.get('food-items-del',[]);d.push(iEdit.id);LS.set('food-items-del',d)}saveItems();$('#idlg').close();renderGuide()};
+$('#resetItems').onclick=()=>{if(!confirm('把預設清單恢復成原本內容？（你自己新增的商品會保留）'))return;
+ const mineIt=items.filter(x=>!/^d\d+$/.test(x.id)),fav=new Set(items.filter(x=>x.fav).map(x=>x.id));
+ items=[...DEF_ITEMS.map(d=>({...d,s:'',carb:'',fav:fav.has(d.id)})),...mineIt];LS.set('food-items-del',[]);saveItems();renderGuide();toast('已恢復預設清單')};
+
+/* ---------- 碳水計算機 ---------- */
+const calcS=LS.get('food-calc',{c:'',u:'serv',q:'1'});
+$('#cCarb').value=calcS.c;$('#cUnit').value=calcS.u;$('#cQty').value=calcS.q;
+function calc(){const c=parseFloat($('#cCarb').value),u=$('#cUnit').value,q=parseFloat($('#cQty').value);
+ $('#cQtyL').textContent=u==='serv'?'吃了幾份':'吃了幾公克／毫升';$('#cAll').style.visibility=u==='serv'?'visible':'hidden';
+ LS.set('food-calc',{c:$('#cCarb').value,u,q:$('#cQty').value});
+ if(!(c>=0)||!(q>=0)||$('#cCarb').value===''){$('#cOut').textContent='—';$('#cOut2').textContent='輸入標示上的數字就會自動算';return}
+ const tot=u==='serv'?c*q:c*q/100,ex=tot/15;
+ $('#cOut').textContent=(Math.round(tot*10)/10)+' 公克';
+ $('#cOut2').textContent=`約 ${(Math.round(ex*10)/10)} 份醣（15 公克 ＝ 1 份）`+(ex>=4?'・份量偏多，可以分兩次吃':'')}
+['cCarb','cQty'].forEach(i=>$('#'+i).oninput=calc);$('#cUnit').onchange=e=>{$('#cQty').value=e.target.value==='serv'?1:100;calc()};
+$('#cAll').onclick=()=>{const n=prompt('包裝上寫「本包裝含幾份」？','2');if(n&&parseFloat(n)>0){$('#cQty').value=parseFloat(n);calc()}};
+calc();
+
+/* ---------- 隱藏糖檢查 ---------- */
+const SR=['高果糖玉米糖漿','高果糖糖漿','果葡糖漿','玉米糖漿','麥芽糖漿','葡萄糖漿','轉化糖漿','黑糖漿','楓糖漿','糖漿','白砂糖','二砂糖','砂糖','蔗糖','黑糖','紅糖','冰糖','果糖','葡萄糖','麥芽糖','乳糖','蜂蜜','楓糖','糖蜜','轉化糖','海藻糖','焦糖','煉乳','水飴','濃縮果汁','果汁','果醬','蜜汁','糖粉'];
+const SA=['麥芽糊精','糊精','修飾澱粉','玉米澱粉','樹薯澱粉','馬鈴薯澱粉','小麥澱粉','澱粉','麵粉','小麥粉','米穀粉','異麥芽寡糖','果寡糖','半乳寡糖','寡糖'];
+const SB=['赤藻糖醇','麥芽糖醇','山梨糖醇','木糖醇','甘露糖醇','乳糖醇','異麥芽酮糖醇','糖醇','蔗糖素','阿斯巴甜','醋磺內酯鉀','甜菊糖苷','甜菊','羅漢果','糖精','紐甜','甘草酸'];
+const SW=new Map([...SR.map(w=>[w,'r']),...SA.map(w=>[w,'a']),...SB.map(w=>[w,'b']),['抗性糊精',''],['無糖',''],['糖','r']]);
+const SRE=new RegExp([...SW.keys()].sort((a,b)=>b.length-a.length).join('|'),'g');
+function checkIng(){const s=$('#ing').value;LS.set('food-ing',s);const f={r:new Set(),a:new Set(),b:new Set()};let out='',i=0,m;SRE.lastIndex=0;
+ while((m=SRE.exec(s))){const k=SW.get(m[0]);out+=esc(s.slice(i,m.index));out+=k?`<mark class="${k}">${esc(m[0])}</mark>`:esc(m[0]);if(k)f[k].add(m[0]);i=m.index+m[0].length}
+ out+=esc(s.slice(i));$('#ingOut').innerHTML=s.trim()?out:'';
+ if(!s.trim()){$('#ingSum').innerHTML='';return}
+ const parts=s.split(/[、,，;；\n]+/).map(x=>x.trim()).filter(Boolean);
+ const first=parts.findIndex(p=>{SRE.lastIndex=0;let mm;while((mm=SRE.exec(p)))if(SW.get(mm[0])==='r')return true;return false});
+ const msg=[];
+ if(f.r.size)msg.push(`<div class="box bad"><b>有加糖：</b>${[...f.r].map(esc).join('、')}`+(first>=0?`。第一個糖排在第 ${first+1} 個成分${first<3?'，含量可能不少':''}`:'')+'</div>');
+ if(f.a.size)msg.push(`<div class="box" style="background:var(--warnbg);color:var(--warn)"><b>澱粉／糊精／寡糖：</b>${[...f.a].map(esc).join('、')}，也會讓血糖上升</div>`);
+ if(f.b.size)msg.push(`<div class="box" style="background:var(--blubg);color:var(--blu)"><b>代糖／糖醇：</b>${[...f.b].map(esc).join('、')}。升糖較少，但麥芽糖醇仍會升一些，糖醇吃多容易腹瀉</div>`);
+ if(!msg.length)msg.push('<div class="box ok">沒看到常見的糖或澱粉名稱。仍要看營養標示的碳水化合物。</div>');
+ $('#ingSum').innerHTML=msg.join('')}
+$('#ing').value=LS.get('food-ing','');$('#ing').oninput=checkIng;
+$('#ingEx').onclick=()=>{$('#ing').value='水、蔗糖、全脂奶粉、高果糖糖漿、麥芽糊精、紅茶粉、香料、蔗糖素（範例）';checkIng()};
+$('#ingClr').onclick=()=>{$('#ing').value='';checkIng()};
+checkIng();
+
+/* ---------- 外食原則 ---------- */
+const VENUES=[
+ ['健','#1f8a4c','健康餐盒','主食選糙米、地瓜，或飯減半換成蔬菜；醬汁請店家另外放。避開照燒、蜜汁、紅燒、糖醋口味。'],
+ ['自','#d9731a','自助餐','夾 3 樣以上青菜、1 樣蛋白質（清蒸魚、滷雞腿去皮、豆腐、蛋）。飯半碗或換五穀飯。避開勾芡、糖醋、茄汁、炸物，不要淋肉燥湯汁。'],
+ ['超','#6a4bc4','超商','組合例：茶葉蛋 2 顆＋生菜沙拉＋無糖豆漿；要吃澱粉就加半條地瓜或一個飯糰。詳見「超商怎麼挑」。'],
+ ['麵','#6b7785','小吃、麵店','燙青菜（醬汁少淋）、滷豆腐、滷蛋；湯選清湯，羹湯有勾芡。麵或飯吃一半。'],
+ ['滷','#8a5a2b','滷味','選青菜、菇類、豆腐、蛋、海帶、雞肉。避開丸類、米血、甜不辣；王子麵、冬粉、粉條也是澱粉。不加甜辣醬。'],
+ ['早','#c78a00','早餐店','蔬菜蛋餅或蛋＋生菜，配無糖豆漿。蛋餅皮、吐司、漢堡麵包都是澱粉，選一樣就好。避開奶茶、果醬、花生醬、肉鬆。'],
+ ['飲','#2f5fb3','飲料店','點「無糖」（微糖、一分糖都有糖）。避開珍珠、粉圓、椰果、仙草凍等配料；鮮奶茶有乳糖，也要算份量。'],
+ ['鍋','#b8322a','火鍋','清湯或昆布湯底，多夾青菜、菇類、豆腐、肉片。避開火鍋料（丸類、餃類）；芋頭、南瓜、玉米算澱粉。沾醬用醬油加蔥蒜，不要沙茶醬多。']];
+$('#venues').innerHTML=VENUES.map(([s,c,h,t])=>`<div class="card venue"><h3><i style="--c:${c}">${s}</i>${h}</h3><div>${t}</div></div>`).join('');
+
+/* ---------- 版本與更新 ---------- */
+$('#verTop').textContent='v'+APPV;$('#verLbl').textContent='版本 '+APPV;$('#verFoot').textContent='版本 '+APPV;
+// 強制更新：只清除 App 程式的快取，不會刪掉地點、清單
+$('#updBtn').onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())if(r.scope.includes('/food/'))await r.unregister();
+ for(const k of await caches.keys())if(k.startsWith('food-map'))await caches.delete(k)}catch{}location.replace('./?u='+Date.now()+location.hash)};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+ const had=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.className='pri';
+  b.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + 12px + env(safe-area-inset-bottom));z-index:2000;padding:14px';b.textContent='有新版本，點這裡更新';b.onclick=()=>location.reload();document.body.appendChild(b)});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+}
+
+/* ---------- 啟動 ---------- */
+renderGuide();
+initMap();
+showTab(location.hash.slice(1)||LS.get('food-tab','map'));
+// 已經允許過定位的話，開啟時直接移到目前位置
+if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'geolocation'}).then(r=>{if(r.state==='granted')locate(true)}).catch(()=>{});
+}
+</script>
+</body>
+</html>
