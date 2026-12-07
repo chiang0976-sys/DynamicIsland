@@ -8,7 +8,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <title>控糖飲食地圖</title>
 <style>
 :root{--bg:#f3f6fa;--card:#fff;--fg:#16202b;--mut:#5f6b78;--line:#e1e7ee;--acc:#1a64c8;--acc2:#e6effb;
@@ -18,6 +17,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#18202a;--fg:#e8edf2;--mut:#98a4b1;--line:#283240;--acc:#6ea8ff;--acc2:#172a45;
  --ok:#5cd08b;--okbg:#153222;--warn:#ffc566;--warnbg:#33280f;--bad:#ff7a70;--badbg:#3a1a18;--blu:#8db4ff;--blubg:#1a2740;--onacc:#0b1a30}}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font-size:16px;line-height:1.55;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -52,7 +52,7 @@ nav.bot button.on{color:var(--acc)}
 .chip.on{border-color:var(--c)}
 .chip small{color:var(--mut);font-weight:500}
 .mapbox{flex:1;position:relative}
-#map{position:absolute;inset:0;z-index:1;background:#dfe6ea}
+#map,#gframe{position:absolute;inset:0;z-index:1;width:100%;height:100%;border:0;background:#e5e3df}
 .fabs{position:absolute;right:10px;bottom:26px;z-index:500;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .fab{background:var(--card);border:1px solid var(--line);box-shadow:0 2px 8px #0003;border-radius:24px;padding:0 14px;height:46px;display:flex;align-items:center;gap:7px;font-size:15px}
 .fab svg{width:22px;height:22px;flex:none}
@@ -66,23 +66,20 @@ nav.bot button.on{color:var(--acc)}
 .panel{flex:none;background:var(--card);border-top:1px solid var(--line);padding:8px 12px 9px}
 #status{font-size:13px;color:var(--mut);line-height:1.45}
 #status b{color:var(--fg)}
+#status a{color:var(--acc);font-weight:650;white-space:nowrap;margin-left:4px}
 .glinks{display:flex;gap:6px;overflow-x:auto;margin-top:6px;scrollbar-width:none;align-items:center}
 .glinks::-webkit-scrollbar{display:none}
 .glinks>*{flex:none}
 .glinks span{font-size:12px;color:var(--mut);white-space:nowrap}
 .glinks a{white-space:nowrap;font-size:13px;padding:5px 10px;border-radius:16px;background:var(--acc2);color:var(--acc);text-decoration:none;font-weight:650}
-.mk{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;border:2px solid #fff;box-shadow:0 1px 4px #0006;display:grid;place-items:center;font:800 12px/1 system-ui,"Noto Sans TC",sans-serif;letter-spacing:-.5px}
+.mk{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;border:2px solid #fff;box-shadow:0 1px 4px #0006;display:grid;place-items:center;font:800 12px/1 system-ui,"Noto Sans TC",sans-serif;letter-spacing:-.5px;transform:translateY(50%);cursor:pointer}
 .mk.big{width:34px;height:34px;font-size:16px;border-width:3px}
 .mk.s2{font-size:10px}
-.me-dot{width:18px;height:18px;border-radius:50%;background:#2a7fff;border:3px solid #fff;box-shadow:0 0 0 6px #2a7fff33}
-.leaflet-popup-content{margin:12px 14px;font-size:14px;line-height:1.5;min-width:200px}
-.leaflet-popup-content b.pn{font-size:16px;display:block;margin-bottom:2px}
-.leaflet-popup-content .pa{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.leaflet-popup-content .pa a.btn{color:var(--fg)}
-.leaflet-popup-content .pa a.pri{color:var(--onacc)}
-.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--fg)}
-.leaflet-container a.leaflet-popup-close-button{color:var(--mut)}
-.leaflet-container{font:inherit}
+.me-dot{width:18px;height:18px;border-radius:50%;background:#2a7fff;border:3px solid #fff;box-shadow:0 0 0 6px #2a7fff33;transform:translateY(50%)}
+.iw{--fg:#16202b;--mut:#5f6b78;--line:#e1e7ee;--bg:#f3f6fa;--acc:#1a64c8;--onacc:#fff;--ok:#1d7d45;--okbg:#e4f4ea;--bad:#b8322a;--badbg:#fde9e7;
+ color:#16202b;font:14px/1.5 system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;max-width:270px;padding:2px 2px 4px}
+.iw b.pn{font-size:16px;display:block;margin-bottom:3px}
+.iw .pa{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 /* 卡片與清單 */
 h2{font-size:18px;margin:18px 0 8px}
 h3{font-size:16px;margin:0 0 6px}
@@ -134,6 +131,10 @@ mark.r{background:var(--badbg);color:var(--bad)}mark.a{background:var(--warnbg);
 @media (max-width:520px){.plate{grid-template-columns:1fr}.plate svg{max-width:240px;margin:0 auto;display:block}}
 .venue h3{display:flex;gap:8px;align-items:center}
 .venue h3 i{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:13px;display:grid;place-items:center;flex:none}
+details.how{margin-top:10px}
+details.how summary{cursor:pointer;font-weight:650;color:var(--acc);min-height:40px;display:flex;align-items:center}
+details.how ol{padding-left:20px;margin:6px 0;font-size:14px;line-height:1.7}
+code{font-size:13px;background:var(--bg);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
 .notice{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;margin:12px 0}
 dialog{border:0;border-radius:16px;padding:0;background:var(--card);color:var(--fg);width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - 30px)}
 dialog::backdrop{background:#0007}
@@ -155,7 +156,8 @@ dialog h3{font-size:18px;margin:0 0 4px}
 <section class="pane" id="p-map">
  <div class="chips" id="chips"></div>
  <div class="mapbox" id="mapbox">
-  <div id="map"></div>
+  <div id="map" hidden></div>
+  <iframe id="gframe" title="Google 地圖" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
   <svg class="aim" viewBox="0 0 34 46" aria-hidden="true"><path d="M17 1C8.2 1 1 8 1 16.6 1 28.3 17 45 17 45s16-16.7 16-28.4C33 8 25.8 1 17 1z" fill="#1a64c8" stroke="#fff" stroke-width="2"/><circle cx="17" cy="16.5" r="6" fill="#fff"/></svg>
   <div class="addbar"><span>移動地圖，讓藍色圖釘對準店家位置</span><button class="sm" id="addCancel">取消</button><button class="sm pri" id="addOk">確定位置</button></div>
   <div class="fabs">
@@ -165,7 +167,7 @@ dialog h3{font-size:18px;margin:0 0 4px}
   </div>
  </div>
  <div class="panel">
-  <div id="status">按「搜尋這一區」找附近的健康餐、自助餐與超商。</div>
+  <div id="status">載入中…</div>
   <div class="glinks" id="glinks"></div>
  </div>
 </section>
@@ -175,6 +177,24 @@ dialog h3{font-size:18px;margin:0 0 4px}
  <h2>我的地點</h2>
  <div class="row"><input type="search" id="q" placeholder="搜尋店名、推薦點法、備註…"><select id="sort" style="flex:0 1 150px"><option value="dist">依距離</option><option value="upd">最近更新</option><option value="star">控糖友善度</option></select></div>
  <div id="mineList"></div>
+ <h2 id="gset">Google 地圖設定</h2>
+ <div class="card">
+  <b id="gModeLbl"></b>
+  <div class="muted" style="margin:4px 0 6px">沒有金鑰也能用（簡易模式：直接顯示 Google 地圖的搜尋結果）。填入自己的 Google 地圖金鑰就是完整版：健康餐、自助餐、超商一起標在地圖上，點地圖上任何一家店都能加入「我的地點」，自己的地點也會標在地圖上。</div>
+  <label class="f" for="gKey">API 金鑰</label><input id="gKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza 開頭的一串英數字">
+  <label class="f" for="gMapId">地圖 ID（可不填）</label><input id="gMapId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="不填會用 Google 的示範地圖 ID">
+  <div class="acts"><button class="sm pri" id="gSave">儲存並重新載入</button><button class="sm" id="gClear">移除金鑰</button></div>
+  <div class="muted" id="gErr" style="color:var(--bad)"></div>
+  <details class="how"><summary>怎麼申請金鑰？（用電腦約 10 分鐘）</summary><ol>
+   <li>打開 console.cloud.google.com，登入 Google 帳號，建立一個新專案。</li>
+   <li>依畫面指示設定帳單帳戶（需要信用卡）。Google 地圖每個月有免費用量，一個人自己用通常用不完。</li>
+   <li>到「API 和服務 → 程式庫」，啟用 <b>Maps JavaScript API</b> 和 <b>Places API (New)</b>。</li>
+   <li>到「API 和服務 → 憑證 → 建立憑證 → API 金鑰」，複製金鑰貼到上面。</li>
+   <li>保護金鑰：編輯這把金鑰，「應用程式限制」選「網站」，加入 <code id="gOrigin"></code>；「API 限制」只勾上面兩個 API。</li>
+   <li>想更安心：在 Places API (New) 的「配額」把每日要求數設上限（例如每天 300 次）。</li>
+  </ol></details>
+  <div class="muted" style="margin-top:6px">金鑰只存在這支手機，不會放進備份檔。</div>
+ </div>
  <h2>資料備份與更新</h2>
  <div class="card">
   <div class="muted" style="margin-bottom:10px">你新增的地點、超商清單都存在這支手機的瀏覽器裡。換手機或清除瀏覽器資料前，請先匯出備份；也可以把備份檔傳給家人匯入。</div>
@@ -189,9 +209,9 @@ dialog h3{font-size:18px;margin:0 0 4px}
  <div class="card">
   <h3>App 版本 <span class="muted" id="verLbl" style="font-weight:400"></span></h3>
   <div class="muted">有網路時每次開啟都會自動檢查新版。若畫面看起來還是舊的，按下面按鈕（不會刪掉你的地點與清單）。</div>
-  <div class="acts"><button class="sm" id="updBtn">強制更新到最新版</button><button class="sm" id="clrOsm">清除地圖搜尋快取</button></div>
+  <div class="acts"><button class="sm" id="updBtn">強制更新到最新版</button><button class="sm" id="clrCache">清除地圖搜尋快取</button></div>
  </div>
- <div class="muted">地圖與店家資料：© OpenStreetMap 貢獻者。店家資料由志工維護，可能不完整或已歇業，去之前可用 Google 地圖確認。</div>
+ <div class="muted">地圖與店家資料：Google 地圖。營業時間、是否歇業以 Google 地圖上的為準。</div>
 </div></section>
 
 <!-- ===== 超商怎麼挑 ===== -->
@@ -279,6 +299,7 @@ dialog h3{font-size:18px;margin:0 0 4px}
 <dialog id="pdlg"><form method="dialog" id="pform">
  <h3 id="pTitle">新增地點</h3>
  <div class="muted" id="pPos"></div>
+ <div class="acts" style="margin-top:6px"><button type="button" class="sm" id="pGps">用目前 GPS 位置</button><button type="button" class="sm" id="pMove">在地圖上選位置</button><button type="button" class="sm" id="pNoPos">不記錄位置</button></div>
  <label class="f" for="pName">店名 *</label><input id="pName" required maxlength="80" autocomplete="off">
  <div class="row">
   <div><label class="f" for="pCat">類型</label><select id="pCat"></select></div>
@@ -292,7 +313,7 @@ dialog h3{font-size:18px;margin:0 0 4px}
  </div>
  <label class="f" for="pAddr">地址</label><input id="pAddr" maxlength="120">
  <label class="f" for="pNote">備註（血糖紀錄、口味…）</label><textarea id="pNote" rows="2" placeholder="例如：吃完 2 小時血糖 138"></textarea>
- <div class="dfoot"><button type="button" class="sm" id="pDel" style="color:var(--bad)">刪除</button><button type="button" class="sm" id="pMove">重新選位置</button><span class="sp"></span><button type="button" class="sm" id="pCancel">取消</button><button type="submit" class="sm pri">儲存</button></div>
+ <div class="dfoot"><button type="button" class="sm" id="pDel" style="color:var(--bad)">刪除</button><span class="sp"></span><button type="button" class="sm" id="pCancel">取消</button><button type="submit" class="sm pri">儲存</button></div>
 </form></dialog>
 
 <dialog id="idlg"><form method="dialog" id="iform">
@@ -307,16 +328,13 @@ dialog h3{font-size:18px;margin:0 0 4px}
  <div class="dfoot"><button type="button" class="sm" id="iDel" style="color:var(--bad)">刪除</button><span class="sp"></span><button type="button" class="sm" id="iCancel">取消</button><button type="submit" class="sm pri">儲存</button></div>
 </form></dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 'use strict';
 {
-const APPV='2026.12.07-1'; // App 版本（每次更新都改，用來確認手機上是不是新版）
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const APPV='2026.12.07-2'; // App 版本（每次更新都改，用來確認手機上是不是新版）
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('手機儲存空間不足，資料可能沒存到')}}};
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const fmtD=m=>m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m';
 const fmtT=t=>new Intl.DateTimeFormat('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t));
@@ -334,11 +352,10 @@ const CATS={
  mine:{n:'我的地點',s:'★',c:'#1a64c8'}};
 const LAYERS=['mine','health','buffet','conv','market'];
 const STORES=['7-11','全家','萊爾富','OK','全聯','其他'];
-const navUrl=(lat,lng)=>`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
 /* ---------- 資料 ---------- */
 let places=LS.get('food-places',[]);
-let osm=LS.get('food-osm',[]);
+try{localStorage.removeItem('food-osm')}catch{} // 舊版 OpenStreetMap 快取
 let lastSearch=LS.get('food-lastsearch',0);
 let layerOn=Object.assign({mine:1,health:1,buffet:1,conv:1,market:0},LS.get('food-layers',{}));
 let me=null;
@@ -386,187 +403,245 @@ let tab='map';
 function showTab(t,push){if(!TABS.includes(t))t='map';tab=t;
  $$('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));
  $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
- if(t==='map'&&map)setTimeout(()=>map.invalidateSize(),30);
  if(t==='mine')renderMine();
  if(push&&location.hash!=='#'+t)history.replaceState(null,'','#'+t);
  LS.set('food-tab',t)}
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.tab,true)};
 window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
-/* ---------- 地圖 ---------- */
-let map=null;const groups={};
-function mk(ch,color,big){const s2=ch.length>1?' s2':'';const z=big?34:26;
- return L.divIcon({className:'',html:`<div class="mk${big?' big':''}${s2}" style="--c:${color}">${esc(ch)}</div>`,iconSize:[z,z],iconAnchor:[z/2,z/2],popupAnchor:[0,-z/2+2]})}
-function initMap(){
- if(typeof L==='undefined'){$('#status').textContent='地圖元件載入失敗，請檢查網路後重新開啟。';return}
- const v=LS.get('food-view',{c:[24.9677,121.5418],z:15});
- map=L.map('map',{zoomControl:false}).setView(v.c,v.z);
- L.control.zoom({position:'topleft'}).addTo(map);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
- for(const k of LAYERS){groups[k]=L.layerGroup();if(layerOn[k])groups[k].addTo(map)}
- map.on('moveend',()=>{const c=map.getCenter();LS.set('food-view',{c:[+c.lat.toFixed(5),+c.lng.toFixed(5)],z:map.getZoom()});updLinks();renderChips();if(!busy)status()});
- map.on('click',e=>{if(adding)map.panTo(e.latlng)});
- drawOsm();drawMine();updLinks();renderChips();status();
-}
-function renderChips(){
- const b=map&&map.getBounds(),inb=(la,lo)=>!b||b.contains([la,lo]);const n={};
- for(const x of osm)if(inb(x.lat,x.lon))n[x.c]=(n[x.c]||0)+1;
- n.mine=places.filter(p=>inb(p.lat,p.lng)).length;
- $('#chips').innerHTML=LAYERS.map(k=>`<button class="chip${layerOn[k]?' on':''}" data-l="${k}" style="--c:${CATS[k].c}" aria-pressed="${!!layerOn[k]}"><i>${CATS[k].s}</i>${CATS[k].n}<small>${n[k]||0}</small></button>`).join('');
-}
-$('#chips').onclick=e=>{const b=e.target.closest('[data-l]');if(!b||!map)return;const k=b.dataset.l;layerOn[k]=layerOn[k]?0:1;LS.set('food-layers',layerOn);
- layerOn[k]?groups[k].addTo(map):groups[k].remove();renderChips()};
-
-const brandOf=(t,c)=>{const s=[t.brand,t.name,t['brand:zh'],t.operator].filter(Boolean).join(' ');
- if(c==='conv'){if(/7-?eleven|7-11|統一超商|セブン/i.test(s))return '7-11';if(/全家|family ?mart/i.test(s))return '全家';if(/萊爾富|hi-?life/i.test(s))return '萊爾富';if(/\bOK\b|OK超商|OKmart/i.test(s))return 'OK';return ''}
- if(c==='market'){if(/全聯|px ?mart/i.test(s))return '全聯';if(/家樂福|carrefour/i.test(s))return '家樂福';if(/美廉社|simple ?mart/i.test(s))return '美廉社';return ''}
- return ''};
+/* ---------- Google 地圖設定 ---------- */
+// 沒有金鑰：簡易模式（嵌入 Google 地圖搜尋）；有金鑰：完整版（Google Maps JavaScript API + Places API）
+const GS=()=>Object.assign({key:'',mapId:''},LS.get('food-google',{}));
+let MODE=GS().key?'api':'embed';
+let view=LS.get('food-view',{c:[24.9677,121.5418],z:15});
+const saveView=(lat,lng,z)=>{view={c:[+lat.toFixed(5),+lng.toFixed(5)],z};LS.set('food-view',view)};
+const hasPos=p=>!!p&&p.lat!=null&&p.lng!=null&&isFinite(p.lat)&&isFinite(p.lng);
+const ctr=()=>{const c=gmap&&gmap.getCenter();return c?{lat:c.lat(),lng:c.lng()}:me||{lat:view.c[0],lng:view.c[1]}};
+const qName=p=>[p.name,p.addr].filter(Boolean).join(' ');
+const dirUrl=p=>'https://www.google.com/maps/dir/?api=1&destination='+(hasPos(p)?`${p.lat},${p.lng}`:encodeURIComponent(qName(p)))+(p.gid?'&destination_place_id='+encodeURIComponent(p.gid):'');
+const gmUrl=p=>'https://www.google.com/maps/search/?api=1&query='+(p.gid?encodeURIComponent(p.name||'')+'&query_place_id='+encodeURIComponent(p.gid):hasPos(p)?`${p.lat},${p.lng}`:encodeURIComponent(qName(p)));
+const shortAddr=a=>String(a||'').replace(/^\d{3,6}/,'').replace(/^(台灣|臺灣)/,'');
 const brandCh={'7-11':'7','全家':'全','萊爾富':'萊','OK':'OK','全聯':'聯','家樂福':'家','美廉社':'美'};
-function classify(t){
- if(t.shop==='convenience')return 'conv';
- if(t.shop==='supermarket'||t.shop==='greengrocer')return 'market';
- const nm=[t.name,t['name:zh'],t['name:en']].filter(Boolean).join(' ');
- if(/自助餐|buffet/i.test(nm)||/buffet/i.test(t.cuisine||''))return 'buffet';
- return 'health'}
-const addrOf=t=>{if(t['addr:full'])return t['addr:full'];let h=t['addr:housenumber']||'';if(/^[\d\-之]+$/.test(h))h+='號';
- return [t['addr:city'],t['addr:district'],t['addr:street'],h].filter(Boolean).join('')};
-const hoursZh=h=>!h?'':h==='24/7'?'24 小時':h.replace(/\bMo\b/g,'一').replace(/\bTu\b/g,'二').replace(/\bWe\b/g,'三').replace(/\bTh\b/g,'四').replace(/\bFr\b/g,'五').replace(/\bSa\b/g,'六').replace(/\bSu\b/g,'日').replace(/\bPH\b/g,'國定假日').replace(/\boff\b/g,'休息').replace(/;\s*/g,'；');
+function brandOf(n,c){const s=n||'';
+ if(c==='conv'){if(/7-?eleven|7-11|統一超商/i.test(s))return '7-11';if(/全家|family ?mart/i.test(s))return '全家';if(/萊爾富|hi-?life/i.test(s))return '萊爾富';if(/OK ?mart|OK超商|^OK\b/i.test(s))return 'OK';return ''}
+ if(c==='market'){if(/全聯|px ?mart/i.test(s))return '全聯';if(/家樂福|carrefour/i.test(s))return '家樂福';if(/美廉社|simple ?mart/i.test(s))return '美廉社';return ''}
+ return ''}
+function guessCat(types,n){const t=types||[];n=n||'';
+ if(t.includes('convenience_store'))return 'conv';
+ if(t.includes('supermarket')||t.includes('grocery_store'))return 'market';
+ if(/自助餐|buffet/i.test(n)||t.includes('buffet_restaurant'))return 'buffet';
+ if(/健康|餐盒|舒肥|沙拉|輕食|水煮|低GI|低醣|減醣|生酮|原型|波奇|salad|poke|healthy/i.test(n)||t.includes('salad_shop'))return 'health';
+ return 'other'}
+const TIP={buffet:'<div class="box ok">夾 3 樣以上青菜＋1 樣蛋白質，飯半碗；避開勾芡、糖醋、炸物。</div>',
+ health:'<div class="box ok">主食選糙米／地瓜或減半，醬汁另放，避開照燒、蜜汁口味。</div>'};
+const curDay=()=>(new Date().getDay()+6)%7; // Google 營業時間從星期一開始
+const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 
-function popOsm(x){const c=CATS[x.c],nm=x.n||(x.b?x.b:c.n+'（未命名）');
- return `<b class="pn">${esc(nm)}</b><span class="badge" style="background:${c.c};color:#fff">${esc(x.b||c.n)}</span>`+
- (x.a?`<div>${esc(x.a)}</div>`:'')+(x.h?`<div class="muted">營業：${esc(hoursZh(x.h))}</div>`:'')+(x.p?`<div class="muted">電話：${esc(x.p)}</div>`:'')+
- (x.c==='buffet'?`<div class="box ok">夾 3 樣以上青菜＋1 樣蛋白質，飯半碗；避開勾芡、糖醋、炸物。</div>`:'')+
- (x.c==='health'?`<div class="box ok">主食選糙米／地瓜或減半，醬汁另放，避開照燒、蜜汁口味。</div>`:'')+
- `<div class="pa"><a class="btn pri" href="${navUrl(x.lat,x.lon)}" target="_blank" rel="noopener">導航</a><button class="sm" data-act="addosm" data-id="${esc(x.id)}">加入我的地點</button>`+
- (x.c==='conv'||x.c==='market'?`<button class="sm" data-act="guide" data-b="${esc(STORES.includes(x.b)?x.b:'all')}">這家怎麼挑</button>`:'')+`</div>`}
-function popMine(p){const c=CATS[p.cat]||CATS.other;
- return `<b class="pn">${esc(p.name)}</b><span class="badge">${esc(c.n)}</span>${p.stars?`<span class="stars">${'★'.repeat(p.stars)}</span>`:''}`+
+/* ---------- 完整版：Google 地圖 ---------- */
+let gmap=null,info=null,GM=null,meMk=null,busy=false,curIw=null,apiErr='';
+let gp=LS.get('food-gp',[]).filter(x=>Date.now()-x.ts<30*864e5); // Google 店家位置最多保留 30 天
+const resMk=[],mineMk={},det=new Map(),poi=new Map();
+function mkEl(ch,color,big){const d=document.createElement('div');d.className='mk'+(big?' big':'')+(ch.length>1?' s2':'');d.style.setProperty('--c',color);d.textContent=ch;return d}
+function onClick(m,fn){let t=0;const h=()=>{const n=Date.now();if(n-t<500)return;t=n;fn()};try{m.addEventListener('gmp-click',h)}catch{}m.addListener('click',h)}
+function loadGoogle(key){return new Promise((ok,no)=>{
+ if(window.google&&google.maps&&google.maps.importLibrary)return ok();
+ window.__gmReady=ok;
+ window.gm_authFailure=()=>apiFail('金鑰無效，或這個網址沒有加進金鑰的「網站限制」');
+ const s=document.createElement('script');s.async=true;
+ s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&language=zh-TW&region=TW&loading=async&callback=__gmReady';
+ s.onerror=()=>no(new Error('連不到 Google 地圖'));document.head.appendChild(s)})}
+async function initApi(){const st=GS();status('載入 Google 地圖中…');
+ try{await loadGoogle(st.key);
+  const [{Map,InfoWindow},{AdvancedMarkerElement},{Place}]=await Promise.all(['maps','marker','places'].map(l=>google.maps.importLibrary(l)));
+  if(MODE!=='api')return;GM={AdvancedMarkerElement,Place};
+  const o={center:{lat:view.c[0],lng:view.c[1]},zoom:view.z,mapId:st.mapId||'DEMO_MAP_ID',gestureHandling:'greedy',disableDefaultUI:true,zoomControl:true,clickableIcons:true};
+  if(google.maps.ColorScheme)o.colorScheme=google.maps.ColorScheme.FOLLOW_SYSTEM;
+  gmap=new Map($('#map'),o);info=new InfoWindow();info.addListener('closeclick',()=>curIw=null);
+  gmap.addListener('idle',()=>{if(!gmap)return;const c=gmap.getCenter();saveView(c.lat(),c.lng(),gmap.getZoom());renderChips();updLinks();if(!busy)status()});
+  // 點 Google 地圖上的店家圖示：顯示我們的資訊卡（可加入我的地點）
+  gmap.addListener('click',e=>{if(!gmap)return;if(e.placeId){e.stop&&e.stop();if(adding){gmap.panTo(e.latLng);return}openPoi(e.placeId,e.latLng)}else if(adding)gmap.panTo(e.latLng);else{info.close();curIw=null}});
+  drawRes();drawMine();renderChips();updLinks();status();if(me)goMe()}
+ catch(e){apiFail(e&&e.message||'載入失敗')}}
+function apiFail(msg){if(MODE!=='api')return;MODE='embed';apiErr=msg;gmap=null;$('#gErr').textContent='金鑰無法使用：'+msg;applyMode()}
+function applyLayers(){if(!gmap)return;for(const m of resMk)m.map=layerOn[m._c]?gmap:null;for(const k in mineMk)mineMk[k].map=layerOn.mine?gmap:null}
+function drawRes(){if(!gmap)return;for(const m of resMk)m.map=null;resMk.length=0;
+ const mine=new Set(places.map(p=>p.gid).filter(Boolean));
+ for(const x of gp){if(mine.has(x.id))continue;const c=CATS[x.c]||CATS.other;
+  const m=new GM.AdvancedMarkerElement({position:{lat:x.lat,lng:x.lng},content:mkEl(brandCh[x.b]||c.s,c.c),title:x.n,gmpClickable:true,map:layerOn[x.c]?gmap:null});
+  m._c=x.c;onClick(m,()=>openRes(x,m));resMk.push(m)}}
+function drawMine(){if(!gmap)return;for(const k in mineMk){mineMk[k].map=null;delete mineMk[k]}
+ for(const p of places){if(!hasPos(p))continue;
+  const m=new GM.AdvancedMarkerElement({position:{lat:p.lat,lng:p.lng},content:mkEl('★',CATS.mine.c,true),title:p.name,zIndex:1000,gmpClickable:true,map:layerOn.mine?gmap:null});
+  onClick(m,()=>openMine(p,m));mineMk[p.id]=m}}
+function iwRes(x,d){const c=CATS[x.c]||CATS.other,u=safeUrl(x.u);
+ return `<div class="iw"><b class="pn">${esc(x.n||c.n)}</b><span class="badge" style="background:${c.c};color:#fff">${esc(x.b||c.n)}</span>`+
+ (d&&d.r?`<span class="stars">★ ${esc(d.r)}</span><span class="muted">（${esc(d.rc||0)} 則評論）</span>`:'')+
+ (x.a?`<div>${esc(x.a)}</div>`:'')+
+ (d?(d.h&&d.h[curDay()]?`<div class="muted">今天 ${esc(d.h[curDay()].replace(/^[^:：]+[:：]\s*/,''))}</div>`:''):'<div class="muted">讀取評分與營業時間…</div>')+
+ (TIP[x.c]||'')+
+ `<div class="pa"><a class="btn pri" href="${esc(dirUrl({lat:x.lat,lng:x.lng,gid:x.id,name:x.n}))}" target="_blank" rel="noopener">導航</a>`+
+ `<button class="sm" data-act="addg" data-id="${esc(x.id)}">加入我的地點</button>`+(u?`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">看評論</a>`:'')+
+ (x.c==='conv'||x.c==='market'?`<button class="sm" data-act="guide" data-b="${esc(STORES.includes(x.b)?x.b:'all')}">這家怎麼挑</button>`:'')+'</div></div>'}
+function iwMine(p){const c=CATS[p.cat]||CATS.other;
+ return `<div class="iw"><b class="pn">${esc(p.name)}</b><span class="badge" style="background:${c.c};color:#fff">${esc(c.n)}</span>${p.stars?`<span class="stars">${'★'.repeat(p.stars)}</span>`:''}`+
  (p.order?`<div class="box ok"><b>推薦：</b>${esc(p.order)}</div>`:'')+(p.avoid?`<div class="box bad"><b>避開：</b>${esc(p.avoid)}</div>`:'')+
  (p.note?`<div class="box plain">${esc(p.note)}</div>`:'')+(p.hours?`<div class="muted">營業：${esc(p.hours)}</div>`:'')+(p.price?`<div class="muted">價位：${esc(p.price)}</div>`:'')+
- `<div class="pa"><a class="btn pri" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener">導航</a><button class="sm" data-act="edit" data-id="${esc(p.id)}">編輯</button></div>`}
-function drawOsm(){if(!map)return;for(const k of ['health','buffet','conv','market'])groups[k].clearLayers();
- const mine=new Set(places.map(p=>p.osm).filter(Boolean));
- for(const x of osm){if(mine.has(x.id)||!groups[x.c])continue;const c=CATS[x.c];
-  L.marker([x.lat,x.lon],{icon:mk(brandCh[x.b]||c.s,c.c),title:x.n||c.n}).bindPopup(()=>popOsm(x)).addTo(groups[x.c])}}
-const mineMk={};
-function drawMine(){if(!map)return;groups.mine.clearLayers();for(const k in mineMk)delete mineMk[k];
- for(const p of places){mineMk[p.id]=L.marker([p.lat,p.lng],{icon:mk('★',CATS.mine.c,true),title:p.name,zIndexOffset:500}).bindPopup(()=>popMine(p)).addTo(groups.mine)}}
+ `<div class="pa"><a class="btn pri" href="${esc(dirUrl(p))}" target="_blank" rel="noopener">導航</a><button class="sm" data-act="edit" data-id="${esc(p.id)}">編輯</button>`+
+ (p.gid?`<a class="btn" href="${esc(gmUrl(p))}" target="_blank" rel="noopener">看評論</a>`:'')+'</div></div>'}
+async function details(id){if(det.has(id))return det.get(id);
+ const p=new GM.Place({id,requestedLanguage:'zh-TW'});
+ await p.fetchFields({fields:['rating','userRatingCount','regularOpeningHours']});
+ const d={r:p.rating,rc:p.userRatingCount,h:p.regularOpeningHours&&p.regularOpeningHours.weekdayDescriptions||[]};det.set(id,d);return d}
+async function openRes(x,m){curIw=x.id;info.setContent(iwRes(x,det.get(x.id)));info.open({map:gmap,anchor:m});
+ if(!det.has(x.id)){let d;try{d=await details(x.id)}catch{d={h:[]}}if(curIw===x.id)info.setContent(iwRes(x,d))}}
+function openMine(p,m){curIw=p.id;info.setContent(iwMine(p));info.open({map:gmap,anchor:m})}
+async function openPoi(id,ll){curIw=id;info.close();info.setContent('<div class="iw">讀取店家資料…</div>');info.setPosition(ll);info.open({map:gmap});
+ try{let x=poi.get(id)||gp.find(g=>g.id===id);
+  if(!x){const p=new GM.Place({id,requestedLanguage:'zh-TW'});
+   await p.fetchFields({fields:['displayName','location','formattedAddress','types','googleMapsURI','rating','userRatingCount','regularOpeningHours']});
+   const c=guessCat(p.types,p.displayName);
+   x={id,lat:+p.location.lat().toFixed(6),lng:+p.location.lng().toFixed(6),c,b:brandOf(p.displayName,c),n:p.displayName||'',a:shortAddr(p.formattedAddress),u:p.googleMapsURI||'',ts:Date.now()};
+   poi.set(id,x);det.set(id,{r:p.rating,rc:p.userRatingCount,h:p.regularOpeningHours&&p.regularOpeningHours.weekdayDescriptions||[]})}
+  let d;try{d=await details(id)}catch{d={h:[]}}
+  if(curIw===id)info.setContent(iwRes(x,d))}
+ catch(e){if(curIw===id)info.setContent('<div class="iw">讀取失敗：請確認金鑰已啟用「Places API (New)」。</div>')}}
 
-/* ---------- 搜尋（OpenStreetMap Overpass） ---------- */
-let busy=false;
-function status(msg){const el=$('#status');if(msg){el.textContent=msg;return}
- if(!map)return;const b=map.getBounds(),n={};for(const x of osm)if(b.contains([x.lat,x.lon]))n[x.c]=(n[x.c]||0)+1;
- const tot=Object.values(n).reduce((a,b)=>a+b,0);
- if(!osm.length&&!places.length){el.innerHTML='按「搜尋這一區」找附近的健康餐、自助餐與超商。資料來自 OpenStreetMap，<b>小店可能沒收錄</b>：可用下方 Google 地圖找，再按「新增地點」記下來。';return}
- el.innerHTML=tot?`這一區：<b>健康餐 ${n.health||0}</b>・<b>自助餐 ${n.buffet||0}</b>・<b>超商 ${n.conv||0}</b>・超市 ${n.market||0}`+(lastSearch?`<span>（${esc(fmtT(lastSearch))} 搜尋）</span>`:''):'這一區還沒有資料，按「搜尋這一區」。'}
-async function overpass(q,rounds=2){let last='';
- for(let round=0;round<rounds;round++)for(let m=0;m<OVERPASS.length;m++){
-  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
-   const r=await fetch(OVERPASS[m],{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ctl.signal});clearTimeout(tm);
-   if(r.ok){const j=await r.json();if(!/runtime error/i.test(j.remark||''))return j;last='查詢逾時'}else last='HTTP '+r.status}
-  catch(e){last='連線失敗或被限流'}
-  if(round===rounds-1&&m===OVERPASS.length-1)break;
-  const w=3+round*8;status(`OpenStreetMap 伺服器忙碌（${last}），${w} 秒後換一台重試…`);await sleep(w*1000)}
- throw new Error('OpenStreetMap 暫時忙碌（'+last+'），請稍後再按一次「搜尋這一區」')}
+/* ---------- 完整版：搜尋這一區（Google Places 文字搜尋） ---------- */
+const QUERIES=[{c:'health',q:'健康餐盒'},{c:'health',q:'沙拉 輕食'},{c:'buffet',q:'自助餐'},{c:'conv',q:'便利商店',t:'convenience_store'},{c:'market',q:'超市',t:'supermarket'}];
 async function searchArea(){
- if(!map||busy)return;
- if(map.getZoom()<14){status('範圍太大了，請先把地圖放大（拉近）再搜尋。');toast('請先放大地圖');return}
- const b=map.getBounds().pad(.08),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(v=>v.toFixed(5)).join(',');
- const kw='健康|餐盒|舒肥|沙拉|輕食|水煮|低GI|低醣|減醣|生酮|原型|自助餐|蛋白|健身|糙米|波奇|salad|poke|healthy|fitness|keto';
- const q=`[out:json][timeout:25];(
-nwr["shop"="convenience"](${bb});
-nwr["shop"~"^(supermarket|greengrocer|health_food)$"](${bb});
-nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"~"${kw}",i](${bb});
-nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"salad|healthy|poke|buffet|diet",i](${bb});
-);out center tags;`;
- busy=true;$('#srchBtn').disabled=true;status('搜尋這一區的健康餐、自助餐、超商…');
- try{const j=await overpass(q);ingest(j.elements||[]);lastSearch=Date.now();LS.set('food-lastsearch',lastSearch);busy=false;status();renderChips();
-  if(!(j.elements||[]).length)toast('這一區沒找到資料，可用下方 Google 地圖找')}
- catch(e){busy=false;status(e.message)}
- finally{busy=false;$('#srchBtn').disabled=false}}
-function ingest(els){const now=Date.now(),m=new Map(osm.map(x=>[x.id,x]));
- for(const e of els){const t=e.tags||{},lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null||lon==null)continue;
-  const c=classify(t);if(t.shop==='health_food'&&!t.name)continue;
-  m.set(e.type[0]+e.id,{id:e.type[0]+e.id,lat:+lat.toFixed(6),lon:+lon.toFixed(6),c,b:brandOf(t,c),n:t.name||t['name:zh']||'',a:addrOf(t),h:t.opening_hours||'',p:t.phone||t['contact:phone']||'',ts:now})}
- osm=[...m.values()];if(osm.length>4000)osm=osm.sort((a,b)=>b.ts-a.ts).slice(0,4000);
- LS.set('food-osm',osm);drawOsm()}
+ if(MODE!=='api'||!gmap||busy)return;
+ if(gmap.getZoom()<14){status('範圍太大了，請先把地圖放大（拉近）再搜尋。');toast('請先放大地圖');return}
+ const qs=QUERIES.filter(Q=>layerOn[Q.c]);if(!qs.length){toast('請先在上方選要找的類型');return}
+ busy=true;$('#srchBtn').disabled=true;const b=gmap.getBounds();let n=0,err='';
+ for(let i=0;i<qs.length;i++){const Q=qs[i];status(`搜尋「${Q.q}」…（${i+1}/${qs.length}）`);
+  try{const req={textQuery:Q.q,fields:['id','displayName','location','formattedAddress','types','businessStatus','googleMapsURI'],locationRestriction:b,maxResultCount:20,language:'zh-TW',region:'tw'};
+   if(Q.t)req.includedType=Q.t;
+   const r=await GM.Place.searchByText(req);n+=ingest(r&&r.places||[],Q.c)}
+  catch(e){err=e&&e.message||String(e)}}
+ lastSearch=Date.now();LS.set('food-lastsearch',lastSearch);LS.set('food-gp',gp);drawRes();
+ busy=false;$('#srchBtn').disabled=false;renderChips();status();
+ if(err&&!n)status('Google 搜尋失敗：'+err.slice(0,120)+'。請確認金鑰已啟用「Places API (New)」。');
+ else if(!n)toast('這一區沒找到，換個地方或放大地圖再試')}
+function ingest(res,qc){const now=Date.now(),m=new Map(gp.map(x=>[x.id,x]));let n=0;
+ for(const p of res){if(!p||!p.location||p.businessStatus==='CLOSED_PERMANENTLY')continue;const t=p.types||[],nm=p.displayName||'';
+  const c=t.includes('convenience_store')?'conv':(t.includes('supermarket')||t.includes('grocery_store'))&&qc!=='health'?'market':qc;
+  m.set(p.id,{id:p.id,lat:+p.location.lat().toFixed(6),lng:+p.location.lng().toFixed(6),c,b:brandOf(nm,c),n:nm,a:shortAddr(p.formattedAddress),u:p.googleMapsURI||'',ts:now});n++}
+ gp=[...m.values()];if(gp.length>1500)gp=gp.sort((a,b)=>b.ts-a.ts).slice(0,1500);return n}
 $('#srchBtn').onclick=searchArea;
 
+/* ---------- 簡易模式：嵌入 Google 地圖搜尋 ---------- */
+const EKW=[['健康餐盒','health'],['舒肥餐','health'],['沙拉','health'],['低GI','health'],['自助餐','buffet'],['便利商店','conv'],['超市','market'],['滷味','other']];
+let ekw=LS.get('food-ekw','健康餐盒'),eTarget=null;
+function drawEmbed(){if(MODE!=='embed')return;const c=me||{lat:view.c[0],lng:view.c[1]};
+ let q=ekw,ll=c,z=15;if(eTarget){q=eTarget.q;if(eTarget.ll)ll=eTarget.ll;z=17}
+ const s=`https://maps.google.com/maps?q=${encodeURIComponent(q)}&ll=${ll.lat},${ll.lng}&sll=${ll.lat},${ll.lng}&z=${z}&hl=zh-TW&output=embed`;
+ const f=$('#gframe');if(f.getAttribute('src')!==s)f.setAttribute('src',s)}
+
+/* ---------- 共用：篩選列、狀態列 ---------- */
+function inView(){const b=gmap&&gmap.getBounds();return b?(la,lo)=>b.contains({lat:la,lng:lo}):null}
+function renderChips(){
+ if(MODE==='embed'){$('#chips').innerHTML=EKW.map(([q,c])=>`<button class="chip${!eTarget&&q===ekw?' on':''}" data-k="${esc(q)}" style="--c:${CATS[c].c}"><i>${CATS[c].s}</i>${esc(q)}</button>`).join('')+
+  (eTarget?`<button class="chip on" data-k="" style="--c:${CATS.mine.c}"><i>★</i>${esc(eTarget.label)} ✕</button>`:'');return}
+ const f=inView(),n={};if(f){for(const x of gp)if(f(x.lat,x.lng))n[x.c]=(n[x.c]||0)+1;n.mine=places.filter(p=>hasPos(p)&&f(p.lat,p.lng)).length}
+ $('#chips').innerHTML=LAYERS.map(k=>`<button class="chip${layerOn[k]?' on':''}" data-l="${k}" style="--c:${CATS[k].c}" aria-pressed="${!!layerOn[k]}"><i>${CATS[k].s}</i>${CATS[k].n}<small>${n[k]||0}</small></button>`).join('')}
+$('#chips').onclick=e=>{const k=e.target.closest('[data-k]');
+ if(k){if(k.dataset.k){ekw=k.dataset.k;LS.set('food-ekw',ekw)}eTarget=null;drawEmbed();renderChips();updLinks();status();return}
+ const b=e.target.closest('[data-l]');if(!b)return;const l=b.dataset.l;layerOn[l]=layerOn[l]?0:1;LS.set('food-layers',layerOn);applyLayers();renderChips()};
+function status(msg){const el=$('#status');if(msg){el.textContent=msg;return}
+ if(MODE==='embed'){el.innerHTML=(apiErr?`<span style="color:var(--bad)">Google 金鑰無法使用（${esc(apiErr)}），先用簡易模式。</span>`:'')+`<b>簡易模式</b>：Google 地圖上「${esc(eTarget?eTarget.label:ekw)}」的結果，點店家可看評價、營業時間。想記下來按「新增地點」。<a href="#mine" data-act="gset">填金鑰改用完整版</a>`;return}
+ const f=inView();if(!f)return;const n={};for(const x of gp)if(f(x.lat,x.lng))n[x.c]=(n[x.c]||0)+1;
+ const tot=Object.values(n).reduce((a,b)=>a+b,0);
+ el.innerHTML=tot?`這一區：<b>健康餐 ${n.health||0}</b>・<b>自助餐 ${n.buffet||0}</b>・<b>超商 ${n.conv||0}</b>・超市 ${n.market||0}`+(lastSearch?`（${esc(fmtT(lastSearch))} 搜尋）`:''):
+  '按「搜尋這一區」找附近的健康餐、自助餐與超商；也可以直接點 Google 地圖上的店家圖示，加入我的地點。'}
+const GQ=['健康餐盒','舒肥餐','沙拉','自助餐','低GI','滷味'];
+function updLinks(){const c=ctr(),z=gmap?Math.max(14,gmap.getZoom()):15;
+ $('#glinks').innerHTML='<span>在 Google 地圖 App 找：</span>'+GQ.map(q=>`<a href="https://www.google.com/maps/search/${encodeURIComponent(q)}/@${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}z" target="_blank" rel="noopener">${esc(q)}</a>`).join('')}
+function applyMode(){const api=MODE==='api';$('#map').hidden=!api;$('#gframe').hidden=api;$('#srchBtn').hidden=!api;
+ $('#gModeLbl').textContent=api?'目前：完整版（已填金鑰）':'目前：簡易模式（還沒填金鑰）';
+ if(!api&&info)info.close();renderChips();updLinks();status();drawEmbed()}
+
 /* ---------- 定位 ---------- */
-let meMk=null;
-function locate(auto){if(!navigator.geolocation){status('這支手機不支援定位');return}
+function showMe(){if(!gmap||!me)return;if(meMk)meMk.map=null;const d=document.createElement('div');d.className='me-dot';
+ meMk=new GM.AdvancedMarkerElement({position:me,content:d,map:gmap,zIndex:2000})}
+// 移到目前位置；這一區還沒搜尋過就自動搜尋一次（完整版地圖可能比定位晚載入，載入後會再呼叫）
+function goMe(){if(!gmap||!me)return;showMe();gmap.setCenter(me);if(gmap.getZoom()<16)gmap.setZoom(16);
+ setTimeout(()=>{const f=inView();if(f&&!gp.some(x=>f(x.lat,x.lng)))searchArea();else status()},800)}
+function locate(){if(!navigator.geolocation){status('這支手機不支援定位');return}
  status('取得目前位置中…');
- navigator.geolocation.getCurrentPosition(p=>{me={lat:p.coords.latitude,lng:p.coords.longitude};
-  if(!map)return;if(meMk)meMk.remove();
-  meMk=L.marker([me.lat,me.lng],{icon:L.divIcon({className:'',html:'<div class="me-dot"></div>',iconSize:[18,18],iconAnchor:[9,9]}),interactive:false,zIndexOffset:900}).addTo(map);
-  map.setView([me.lat,me.lng],Math.max(map.getZoom(),16));
-  setTimeout(()=>{const b=map.getBounds();if(!osm.some(x=>b.contains([x.lat,x.lon])))searchArea();else status()},400);
-  if(tab==='mine')renderMine()},
- e=>{status(e.code===1?'沒有定位權限：請到手機設定允許瀏覽器使用位置，或直接拖曳地圖。':'暫時抓不到位置，請稍後再試，或直接拖曳地圖。')},
+ navigator.geolocation.getCurrentPosition(p=>{me={lat:p.coords.latitude,lng:p.coords.longitude};saveView(me.lat,me.lng,Math.max(view.z,16));
+  if(tab==='mine')renderMine();
+  if(MODE==='embed'){eTarget=null;drawEmbed();renderChips();updLinks();status();return}
+  goMe()},
+ e=>status(e.code===1?'沒有定位權限：請到手機設定允許瀏覽器使用位置，或直接拖曳地圖。':'暫時抓不到位置，請稍後再試，或直接拖曳地圖。'),
  {enableHighAccuracy:true,timeout:12000,maximumAge:60000})}
 $('#locBtn').onclick=()=>locate();
 
-/* ---------- Google 地圖補充搜尋 ---------- */
-const GQ=['健康餐盒','舒肥餐','沙拉','自助餐','低GI','滷味'];
-function updLinks(){const c=map?map.getCenter():{lat:24.9677,lng:121.5418},z=map?Math.max(14,map.getZoom()):15;
- $('#glinks').innerHTML='<span>Google 地圖找附近：</span>'+GQ.map(q=>`<a href="https://www.google.com/maps/search/${encodeURIComponent(q)}/@${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}z" target="_blank" rel="noopener">${esc(q)}</a>`).join('')}
-
 /* ---------- 新增／編輯地點 ---------- */
-let adding=false,editing=null,pending=null;
-function startAdd(pre){adding=true;pending=pre||null;$('#mapbox').classList.add('adding');map&&map.closePopup();showTab('map',true)}
+let adding=false,editing=null;
+function startAdd(){adding=true;$('#mapbox').classList.add('adding');info&&info.close();showTab('map',true)}
 function endAdd(){adding=false;$('#mapbox').classList.remove('adding')}
-$('#addBtn').onclick=()=>{if(!map)return;editing=null;startAdd(null)};
+$('#addBtn').onclick=()=>{editing=null;
+ if(MODE==='api'&&gmap)startAdd();
+ else openPlace(me?{lat:+me.lat.toFixed(6),lng:+me.lng.toFixed(6)}:{})};
 $('#addCancel').onclick=()=>{endAdd();if(editing)openPlace(editing)};
-$('#addOk').onclick=()=>{const c=map.getCenter();endAdd();
- if(editing){editing.lat=+c.lat.toFixed(6);editing.lng=+c.lng.toFixed(6);openPlace(editing)}
- else openPlace(Object.assign({lat:+c.lat.toFixed(6),lng:+c.lng.toFixed(6)},pending||{}))};
+$('#addOk').onclick=()=>{const c=gmap.getCenter(),pos={lat:+c.lat().toFixed(6),lng:+c.lng().toFixed(6)};endAdd();openPlace(editing?Object.assign(editing,pos):pos)};
 $('#pCat').innerHTML=['health','buffet','conv','market','other'].map(k=>`<option value="${k}">${CATS[k].n}</option>`).join('');
 let pStar=0;
 function drawStars(){$('#pStars').innerHTML=[1,2,3,4,5].map(i=>`<button type="button" data-s="${i}" class="${i<=pStar?'on':''}" aria-label="${i} 顆星">★</button>`).join('')}
 $('#pStars').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const s=+b.dataset.s;pStar=pStar===s?0:s;drawStars()};
+function posText(){const p=editing;
+ $('#pPos').textContent=(hasPos(p)?`位置：${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}`+(p.gid?'（Google 地圖店家）':''):'位置：未記錄（導航時用店名＋地址搜尋）')+(p.updated?`・最後更新 ${fmtDay(p.updated)}`:'');
+ $('#pMove').hidden=!(MODE==='api'&&gmap)}
+const formVals=()=>({name:$('#pName').value,cat:$('#pCat').value,stars:pStar,order:$('#pOrder').value,avoid:$('#pAvoid').value,price:$('#pPrice').value,hours:$('#pHours').value,addr:$('#pAddr').value,note:$('#pNote').value});
 function openPlace(p){editing=Object.assign({},p);const isNew=!places.some(x=>x.id===p.id);
- $('#pTitle').textContent=isNew?'新增地點':'編輯地點';$('#pDel').style.display=isNew?'none':'';
- $('#pPos').textContent=`位置：${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}`+(p.updated?`・最後更新 ${fmtDay(p.updated)}`:'');
+ $('#pTitle').textContent=isNew?'新增地點':'編輯地點';$('#pDel').style.display=isNew?'none':'';posText();
  $('#pName').value=p.name||'';$('#pCat').value=p.cat||'health';$('#pOrder').value=p.order||'';$('#pAvoid').value=p.avoid||'';
  $('#pPrice').value=p.price||'';$('#pHours').value=p.hours||'';$('#pAddr').value=p.addr||'';$('#pNote').value=p.note||'';
- pStar=p.stars||0;drawStars();$('#pdlg').showModal()}
+ pStar=p.stars||0;drawStars();if(!$('#pdlg').open)$('#pdlg').showModal()}
 $('#pform').onsubmit=e=>{e.preventDefault();const name=$('#pName').value.trim();if(!name){$('#pName').focus();return}
- const p=editing||{};const old=places.find(x=>x.id===p.id);
- const rec=Object.assign(old||{id:uid(),created:Date.now()},{name,cat:$('#pCat').value,stars:pStar,order:$('#pOrder').value.trim(),avoid:$('#pAvoid').value.trim(),
-  price:$('#pPrice').value.trim(),hours:$('#pHours').value.trim(),addr:$('#pAddr').value.trim(),note:$('#pNote').value.trim(),lat:+p.lat,lng:+p.lng,osm:p.osm||'',updated:Date.now()});
- if(!old)places.unshift(rec);savePlaces();editing=null;$('#pdlg').close();drawMine();drawOsm();renderChips();renderMine();toast('已儲存「'+name+'」');
- if(!layerOn.mine){layerOn.mine=1;LS.set('food-layers',layerOn);groups.mine.addTo(map);renderChips()}};
+ const p=editing||{};const old=places.find(x=>x.id===p.id),v=formVals();for(const k in v)if(typeof v[k]==='string')v[k]=v[k].trim();
+ const rec=Object.assign(old||{id:uid(),created:Date.now()},v,{name,lat:hasPos(p)?+p.lat:null,lng:hasPos(p)?+p.lng:null,gid:p.gid||'',updated:Date.now()});
+ if(!old)places.unshift(rec);savePlaces();editing=null;$('#pdlg').close();drawMine();drawRes();renderChips();renderMine();toast('已儲存「'+name+'」');
+ if(gmap&&!layerOn.mine){layerOn.mine=1;LS.set('food-layers',layerOn);applyLayers();renderChips()}};
 $('#pCancel').onclick=()=>{editing=null;$('#pdlg').close()};
-$('#pMove').onclick=()=>{const p=editing;$('#pdlg').close();Object.assign(p,{name:$('#pName').value,cat:$('#pCat').value,stars:pStar,order:$('#pOrder').value,avoid:$('#pAvoid').value,price:$('#pPrice').value,hours:$('#pHours').value,addr:$('#pAddr').value,note:$('#pNote').value});
- editing=p;startAdd(null);map.setView([p.lat,p.lng],Math.max(map.getZoom(),17))};
-$('#pDel').onclick=()=>{const p=editing;if(!p||!confirm('確定刪除「'+(p.name||'')+'」？'))return;places=places.filter(x=>x.id!==p.id);savePlaces();editing=null;$('#pdlg').close();drawMine();drawOsm();renderChips();renderMine();toast('已刪除')};
+$('#pGps').onclick=()=>{if(!navigator.geolocation){toast('這支手機不支援定位');return}toast('取得目前位置中…');
+ navigator.geolocation.getCurrentPosition(q=>{me={lat:q.coords.latitude,lng:q.coords.longitude};if(!editing)return;editing.lat=+me.lat.toFixed(6);editing.lng=+me.lng.toFixed(6);posText();toast('已記錄目前位置')},
+  ()=>toast('抓不到位置，請確認已允許定位'),{enableHighAccuracy:true,timeout:12000,maximumAge:30000})};
+$('#pNoPos').onclick=()=>{if(!editing)return;editing.lat=null;editing.lng=null;posText()};
+$('#pMove').onclick=()=>{const p=Object.assign(editing||{},formVals());$('#pdlg').close();editing=p;startAdd();
+ if(hasPos(p)){gmap.setCenter({lat:+p.lat,lng:+p.lng});if(gmap.getZoom()<17)gmap.setZoom(17)}};
+$('#pDel').onclick=()=>{const p=editing;if(!p||!confirm('確定刪除「'+(p.name||'')+'」？'))return;places=places.filter(x=>x.id!==p.id);savePlaces();editing=null;$('#pdlg').close();drawMine();drawRes();renderChips();renderMine();toast('已刪除')};
+const sameHours=h=>{const t=(h||[]).map(s=>s.replace(/^[^:：]+[:：]\s*/,''));return t.length===7&&t.every(x=>x===t[0])?'每天 '+t[0]:''};
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
- if(a==='addosm'){const x=osm.find(o=>o.id===id);if(!x)return;map.closePopup();
-  openPlace({lat:x.lat,lng:x.lon,name:x.n||x.b||'',cat:x.c,addr:x.a,hours:hoursZh(x.h),osm:x.id})}
- else if(a==='edit'){const p=places.find(o=>o.id===id);if(p){map&&map.closePopup();openPlace(p)}}
+ if(a==='addg'){const x=gp.find(o=>o.id===id)||poi.get(id);if(!x)return;info&&info.close();const d=det.get(id);
+  openPlace({lat:x.lat,lng:x.lng,name:x.n||x.b||'',cat:x.c,addr:x.a,hours:d?sameHours(d.h):'',gid:x.id})}
+ else if(a==='edit'){const p=places.find(o=>o.id===id);if(p){info&&info.close();openPlace(p)}}
  else if(a==='guide'){storeSel=b.dataset.b||'all';renderGuide();showTab('store',true)}
- else if(a==='show'){const p=places.find(o=>o.id===id);if(!p||!map)return;showTab('map',true);
-  if(!layerOn.mine){layerOn.mine=1;LS.set('food-layers',layerOn);groups.mine.addTo(map);renderChips()}
-  setTimeout(()=>{map.setView([p.lat,p.lng],17);mineMk[p.id]&&mineMk[p.id].openPopup()},80)}});
+ else if(a==='gset'){e.preventDefault();showTab('mine',true);setTimeout(()=>{$('#gset').scrollIntoView({block:'start'});$('#gKey').focus()},60)}
+ else if(a==='show'){const p=places.find(o=>o.id===id);if(!p)return;
+  if(MODE==='embed'){showTab('map',true);eTarget={q:p.addr?qName(p):hasPos(p)?`${p.lat},${p.lng}`:p.name,ll:hasPos(p)?{lat:+p.lat,lng:+p.lng}:null,label:p.name};drawEmbed();renderChips();status();return}
+  if(!gmap)return;if(!hasPos(p)){window.open(gmUrl(p),'_blank','noopener');return}
+  showTab('map',true);if(!layerOn.mine){layerOn.mine=1;LS.set('food-layers',layerOn);applyLayers();renderChips()}
+  gmap.setCenter({lat:+p.lat,lng:+p.lng});gmap.setZoom(17);const m=mineMk[p.id];if(m)openMine(p,m)}});
 
 /* ---------- 我的地點清單 ---------- */
 function renderMine(){const q=$('#q').value.trim().toLowerCase(),sort=$('#sort').value;
- const ref=me||(map?map.getCenter():null);
+ const ref=me||(gmap?ctr():null);
  let arr=places.filter(p=>!q||[p.name,p.order,p.avoid,p.note,p.addr,CATS[p.cat]?.n].join(' ').toLowerCase().includes(q))
-  .map(p=>({p,d:ref?dist(ref.lat,ref.lng,p.lat,p.lng):0}));
- if(sort==='dist')arr.sort((a,b)=>a.d-b.d);else if(sort==='upd')arr.sort((a,b)=>(b.p.updated||0)-(a.p.updated||0));else arr.sort((a,b)=>(b.p.stars||0)-(a.p.stars||0)||a.d-b.d);
- $('#mineList').innerHTML=!places.length?`<div class="empty">還沒有自己的地點。<br>到「地圖」按「新增地點」，或點地圖上的店家再按「加入我的地點」，<br>記下推薦點法、要避開的、吃完的血糖。</div>`:
+  .map(p=>({p,d:ref&&hasPos(p)?dist(ref.lat,ref.lng,p.lat,p.lng):Infinity}));
+ if(sort==='dist')arr.sort((a,b)=>a.d-b.d||(b.p.updated||0)-(a.p.updated||0));else if(sort==='upd')arr.sort((a,b)=>(b.p.updated||0)-(a.p.updated||0));else arr.sort((a,b)=>(b.p.stars||0)-(a.p.stars||0)||a.d-b.d);
+ $('#mineList').innerHTML=!places.length?`<div class="empty">還沒有自己的地點。<br>到「地圖」按「新增地點」${MODE==='api'?'，或點地圖上的店家再按「加入我的地點」':''}，<br>記下推薦點法、要避開的、吃完的血糖。</div>`:
   !arr.length?'<div class="empty">找不到符合的地點</div>':
-  arr.map(({p,d})=>{const c=CATS[p.cat]||CATS.other;return `<div class="card pl"><div class="top"><b>${esc(p.name)}</b>${ref?`<span class="dist">${me?'距離':'距地圖中心'} ${fmtD(d)}</span>`:''}</div>
+  arr.map(({p,d})=>{const c=CATS[p.cat]||CATS.other;return `<div class="card pl"><div class="top"><b>${esc(p.name)}</b>${isFinite(d)?`<span class="dist">${me?'距離':'距地圖中心'} ${fmtD(d)}</span>`:''}</div>
   <div><span class="badge" style="background:${c.c};color:#fff">${esc(c.n)}</span>${p.stars?`<span class="stars">${'★'.repeat(p.stars)}${'☆'.repeat(5-p.stars)}</span>`:''}</div>
   ${p.order?`<div class="box ok"><b>推薦：</b>${esc(p.order)}</div>`:''}${p.avoid?`<div class="box bad"><b>避開：</b>${esc(p.avoid)}</div>`:''}${p.note?`<div class="box plain">${esc(p.note)}</div>`:''}
   <div class="muted" style="margin-top:6px">${[p.addr,p.hours&&'營業 '+p.hours,p.price&&'價位 '+p.price].filter(Boolean).map(esc).join('・')}${p.updated?`${p.addr||p.hours||p.price?'・':''}更新於 ${esc(fmtDay(p.updated))}`:''}</div>
-  <div class="acts"><button class="sm" data-act="show" data-id="${esc(p.id)}">在地圖上看</button><a class="btn" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener">導航</a><button class="sm" data-act="edit" data-id="${esc(p.id)}">編輯</button></div></div>`}).join('')}
+  <div class="acts"><button class="sm" data-act="show" data-id="${esc(p.id)}">在地圖上看</button><a class="btn" href="${esc(dirUrl(p))}" target="_blank" rel="noopener">導航</a>${p.gid?`<a class="btn" href="${esc(gmUrl(p))}" target="_blank" rel="noopener">Google 評論</a>`:''}<button class="sm" data-act="edit" data-id="${esc(p.id)}">編輯</button></div></div>`}).join('')}
 $('#q').oninput=renderMine;$('#sort').onchange=renderMine;
 
-/* ---------- 備份 ---------- */
-const backup=()=>({app:'food-map',v:1,exported:new Date().toISOString(),places,items});
+/* ---------- 備份（不含 Google 金鑰） ---------- */
+const backup=()=>({app:'food-map',v:2,exported:new Date().toISOString(),places,items});
 const fname=()=>{const d=new Date();return `food-map-backup-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`};
 $('#expBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(backup(),null,1)],{type:'application/json'}));a.download=fname();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 $('#shareBtn').onclick=async()=>{const f=new File([JSON.stringify(backup())],fname(),{type:'application/json'});
@@ -575,16 +650,23 @@ $('#impBtn').onclick=()=>$('#impFile').click();
 $('#impFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const j=JSON.parse(await f.text());if(j.app!=='food-map'||!Array.isArray(j.places))throw 0;
   let add=0,upd=0;const m=new Map(places.map(p=>[p.id,p]));
-  for(const p of j.places){if(!p||!p.id||!p.name||!isFinite(p.lat)||!isFinite(p.lng))continue;const o=m.get(p.id);
+  for(const p of j.places){if(!p||!p.id||!p.name)continue;if(!hasPos(p)){p.lat=null;p.lng=null}const o=m.get(p.id);
    if(!o){m.set(p.id,p);add++}else if((p.updated||0)>(o.updated||0)){m.set(p.id,p);upd++}}
   places=[...m.values()];savePlaces();
   if(Array.isArray(j.items)){const im=new Map(items.map(x=>[x.id,x]));for(const x of j.items)if(x&&x.id&&x.n&&!im.has(x.id)){im.set(x.id,x)}items=[...im.values()];saveItems();renderGuide()}
-  drawMine();drawOsm();renderChips();renderMine();alert(`匯入完成：新增 ${add} 個、更新 ${upd} 個地點`)}
+  drawMine();drawRes();renderChips();renderMine();alert(`匯入完成：新增 ${add} 個、更新 ${upd} 個地點`)}
  catch{alert('這不是控糖飲食地圖的備份檔')}};
 $('#txtBtn').onclick=async()=>{if(!places.length){toast('還沒有地點');return}
- const t='【控糖飲食地圖・我的地點】\n\n'+places.map(p=>[`■ ${p.name}${p.stars?' '+'★'.repeat(p.stars):''}（${CATS[p.cat]?.n||''}）`,p.addr,p.order&&'推薦：'+p.order,p.avoid&&'避開：'+p.avoid,p.note&&'備註：'+p.note,`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`].filter(Boolean).join('\n')).join('\n\n');
+ const t='【控糖飲食地圖・我的地點】\n\n'+places.map(p=>[`■ ${p.name}${p.stars?' '+'★'.repeat(p.stars):''}（${CATS[p.cat]?.n||''}）`,p.addr,p.order&&'推薦：'+p.order,p.avoid&&'避開：'+p.avoid,p.note&&'備註：'+p.note,gmUrl(p)].filter(Boolean).join('\n')).join('\n\n');
  try{await navigator.clipboard.writeText(t);toast('已複製，可以貼到 LINE')}catch{prompt('複製下面的文字：',t)}};
-$('#clrOsm').onclick=()=>{if(!confirm('清除地圖上搜尋到的店家（不會刪掉「我的地點」）？'))return;osm=[];LS.set('food-osm',osm);drawOsm();renderChips();status();toast('已清除')};
+$('#clrCache').onclick=()=>{if(!confirm('清除地圖上搜尋到的店家（不會刪掉「我的地點」）？'))return;gp=[];det.clear();LS.set('food-gp',gp);drawRes();renderChips();status();toast('已清除')};
+
+/* ---------- Google 金鑰設定 ---------- */
+$('#gKey').value=GS().key;$('#gMapId').value=GS().mapId;$('#gOrigin').textContent=location.origin+'/*';
+$('#gSave').onclick=()=>{const key=$('#gKey').value.trim();if(key&&!/^[\w-]{20,}$/.test(key)){toast('金鑰格式看起來不對，請重新複製');return}
+ LS.set('food-google',{key,mapId:$('#gMapId').value.trim()});location.hash='map';location.reload()};
+$('#gClear').onclick=()=>{if(!confirm('移除金鑰，改回簡易模式？'))return;LS.set('food-google',{});location.hash='map';location.reload()};
+
 
 /* ---------- 超商挑選清單 ---------- */
 let storeSel='all';
@@ -678,7 +760,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
 
 /* ---------- 啟動 ---------- */
 renderGuide();
-initMap();
+applyMode();if(MODE==='api')initApi();
 showTab(location.hash.slice(1)||LS.get('food-tab','map'));
 // 已經允許過定位的話，開啟時直接移到目前位置
 if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'geolocation'}).then(r=>{if(r.state==='granted')locate(true)}).catch(()=>{});
